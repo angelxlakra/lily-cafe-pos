@@ -566,3 +566,31 @@
 }
 /* The MRP box: as wide as "250 / 400 g", not the whole column. */
 .ops-inv-t td.mrp .cell-in { max-width: 130px; margin-left: auto; display: block; }
+/* Waste log */
+.waste-form { margin: 16px 0 24px; padding: 14px 16px; border: 1px solid var(--ops-rule); border-radius: 8px; background: var(--ops-bar); max-width: 900px; }
+.waste-form.fixing { border-color: var(--ops-warn-line); }
+.waste-form h2 { font-size: 17px; font-weight: 700; margin: 0 0 10px; }
+.waste-form p.muted { margin: 0 0 10px; }
+.waste-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
+.waste-fields .wide { grid-column: span 2; }
+.waste-fields label, .waste-range label { display: grid; gap: 4px; font-size: 14px; color: var(--ops-muted); }
+.waste-fields input, .waste-range input { min-height: 44px; width: 100%; color: var(--ops-fg); font-size: 16px; }
+.waste-range { align-items: end; }
+.waste-range label { width: 170px; }
+.waste-t td.item { white-space: normal; }
+.waste-t td.by { color: var(--ops-muted); font-size: 14px; }
+.waste-t .pill { text-decoration: none; }
+.waste-t tr:target td { background: var(--ops-warn-bg); }
+@media (max-width: 640px) {
+  .waste-fields .wide { grid-column: 1 / -1; }
+  .waste-range label { flex: 1 1 140px; width: auto; }
+  .waste-t thead { display: none; }
+  .waste-t, .waste-t tbody, .waste-t tr { display: block; }
+  .waste-t tr { padding: 10px 0; border-bottom: 1px solid var(--ops-rule); }
+  .waste-t td { display: block; border: 0 !important; padding: 1px 0; white-space: normal; }
+  .waste-t td.id, .waste-t td.day { display: inline; color: var(--ops-muted); font-size: 14px; margin-right: 8px; }
+  .waste-t td.item { font-size: 17px; margin-top: 2px; }
+  .waste-t td[data-label]::before { content: attr(data-label) ": "; color: var(--ops-muted); }
+  .waste-t td.x { margin-top: 6px; }
+  .waste-t td.x .btn { min-height: 44px; white-space: nowrap; }
+}

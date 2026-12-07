@@ -34,6 +34,7 @@ import NewMadeItemPage from './ops/NewMadeItemPage.tsx'
 import AttendancePage from './ops/AttendancePage.tsx'
 import StaffPage from './ops/StaffPage.tsx'
 import PayPage from './ops/PayPage.tsx'
+import WastePage from './ops/WastePage.tsx'
 import { legacyInventoryPath } from './utils/legacyInventory.ts'
 import { useAuth } from './hooks/useAuth'
 import './index.css'
@@ -169,6 +170,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
               <Route path="attendance" element={<AttendancePage />} />
               <Route path="staff" element={<ProtectedRoute requiredRole="owner"><StaffPage /></ProtectedRoute>} />
               <Route path="pay" element={<ProtectedRoute requiredRole="owner"><PayPage /></ProtectedRoute>} />
+              <Route path="waste" element={<WastePage />} />
             </Route>
 
             {/* Standalone unlisted tool — auth required, but no sidebar chrome */}
