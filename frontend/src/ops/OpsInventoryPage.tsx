@@ -14,7 +14,8 @@ import { localDate } from '../utils/formatDateTime';
 import type { CountSummary, InventoryItem } from '../types/inventory';
 import { usePurchaseDay } from './api';
 import OpsConfirm from './OpsConfirm';
-import { formatPackPrice, usesPackForm } from './packPrice';
+import { editText, itemPrice } from './packPrice';
+import { MrpCell, PriceText } from './PriceText';
 
 type Filter = 'all' | 'low' | 'made';
 const MADE = 'Made in the kitchen';
@@ -24,14 +25,7 @@ const stockText = (item: InventoryItem) =>
   isPresence(item) ? (haveIt(item.current_quantity) === 'out' ? 'Out' : 'Have it') : `${formatQty(item.current_quantity)} ${item.unit}`;
 const alertText = (item: InventoryItem) => (isPresence(item) ? '—' : `${formatQty(item.min_threshold)} ${item.unit}`);
 
-/** The price the way the recipe page writes it: "₹99 / 10 g". */
-function priceText(item: InventoryItem): string {
-  if (item.current_price == null) return item.has_recipe ? 'from recipe' : '—';
-  const price = Number(item.current_price);
-  return usesPackForm(item) && item.pack_unit
-    ? formatPackPrice(price, Number(item.pack_size), item.pack_unit)
-    : formatPackPrice(price, 1, item.unit);
-}
+const noPrice = (item: InventoryItem) => (item.has_recipe ? 'from recipe' : '—');
 
 /** Stock × price; both are per the item's own unit. */
 const valueOf = (item: InventoryItem): number | null =>
@@ -164,24 +158,28 @@ export default function OpsInventoryPage() {
               <thead>
                 <tr>
                   <th>Item</th><th>Brand</th><th className="n">In stock</th><th className="n">Alert below</th>
-                  <th className="n">Price</th><th className="n">Value</th><th>Counted</th>
+                  <th className="n">Price</th><th className="n">MRP</th><th className="n">Value</th><th>Counted</th>
                 </tr>
               </thead>
               {groups.map(([group, rows]) => (
                 <tbody key={group}>
-                  <tr className="cat"><th colSpan={7} scope="colgroup">{group}</th></tr>
+                  <tr className="cat"><th colSpan={8} scope="colgroup">{group}</th></tr>
                   {rows.map(item => {
                     const value = valueOf(item);
+                    const price = itemPrice(item);
                     return (
                       <tr key={item.id} className="row">
                         <td className="name">
                           {item.name}{item.has_recipe && <> <span className="pill made">made</span></>}
-                          <span className="sub">{[item.brand, priceText(item)].filter(Boolean).join(' · ')}</span>
+                          <span className="sub">{[item.brand, price?.typed ?? noPrice(item)].filter(Boolean).join(' · ')}</span>
                         </td>
                         <td className="brand">{item.brand ?? ''}</td>
                         <td className="n stock">{item.is_low_stock ? <span className="pill bad">{stockText(item)}</span> : stockText(item)}</td>
                         <td className="n alert">{alertText(item)}</td>
-                        <td className="n price">{priceText(item)}</td>
+                        <td className="n price"><PriceText shown={price} empty={noPrice(item)} /></td>
+                        <td className="n price mrp">
+                          {item.has_recipe || isPresence(item) ? '—' : <MrpCell key={`${item.id}:${editText(item.mrp, item.unit)}`} item={item} editable={isOwner} />}
+                        </td>
                         <td className="n val">{value == null ? '' : rupees(value)}</td>
                         <td className="counted muted">{countedText(item, today)}</td>
                       </tr>
@@ -189,7 +187,7 @@ export default function OpsInventoryPage() {
                   })}
                 </tbody>
               ))}
-              {groups.length === 0 && <tbody><tr><td colSpan={7} className="muted">{all.length === 0 ? 'No items yet.' : 'Nothing matches.'}</td></tr></tbody>}
+              {groups.length === 0 && <tbody><tr><td colSpan={8} className="muted">{all.length === 0 ? 'No items yet.' : 'Nothing matches.'}</td></tr></tbody>}
             </table>
           </div>
         </div>

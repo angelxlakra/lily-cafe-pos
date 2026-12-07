@@ -53,14 +53,14 @@
 .su-t input.num { text-align: right; font-variant-numeric: tabular-nums; }
 .su-t [data-field]:focus { outline: 2px solid var(--ops-fg); outline-offset: -2px; }
 .su-t [aria-invalid='true'] { border-color: var(--ops-bad); box-shadow: 0 0 0 1px var(--ops-bad); }
-.su-t .su-warn { border-color: var(--ops-warn-line); box-shadow: 0 0 0 1px var(--ops-warn-line); }
 .su-t .ro { display: block; min-height: 36px; line-height: 36px; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 4px; }
 .su-t .ro.num { text-align: right; font-variant-numeric: tabular-nums; }
 .su-t .na { display: block; padding: 0 8px; color: var(--ops-muted); }
 .su-t .withpill, .su-t .withunit { display: flex; align-items: center; gap: 4px; }
 .su-t .withpill .pill { flex: none; margin-right: 4px; }
 .su-t .unit { flex: none; width: 48px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--ops-muted); }
-.su-t .unit.warn { color: var(--ops-warn-line); font-weight: 600; }
+/* "= ₹145/kg" beside a pack price: wide enough to read whole. */
+.su-t .unit.rate { width: 92px; }
 .su-tick { display: grid; place-items: center; width: 100%; min-height: 44px; cursor: pointer; }
 .ops .su-t input[type='checkbox'] { width: 20px; height: 20px; min-height: 20px; margin: 0; padding: 0; accent-color: var(--ops-fg); }
 .ops .su-lock {

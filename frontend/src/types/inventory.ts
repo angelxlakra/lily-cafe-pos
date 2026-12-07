@@ -36,6 +36,14 @@ export interface InventoryItem {
   price_source?: 'purchase' | 'typed' | null;
   /** Purchase date behind a purchase price. */
   price_as_of?: string | null;
+  /** A purchase price as billed: ₹480 for 4 kg. */
+  price_bill?: { total: number | string; quantity: number | string; unit: string; pack_count?: number | string | null } | null;
+  /** The price as typed: ₹58 / 400 g. */
+  typed_price?: TypedPack | null;
+  /** MRP printed on the pack, as typed; a reference only, never costs anything. */
+  mrp?: TypedPack | null;
+  /** MRP per the item's unit. */
+  mrp_rate?: number | string | null;
   brand?: string | null;
   /** Made in the kitchen: has a recipe of its own. */
   has_recipe?: boolean;
@@ -45,6 +53,13 @@ export interface InventoryItem {
   default_vendor_id?: number | null;
   created_at: string;
   updated_at?: string;
+}
+
+/** "₹58 / 400 g" as stored: amount, pack quantity, pack unit. */
+export interface TypedPack {
+  price: number | string;
+  pack_quantity: number | string;
+  pack_unit: string;
 }
 
 /** Counted with a number, or answered yes/no. */
@@ -72,6 +87,10 @@ export interface InventoryItemUpdate {
   pack_unit?: string | null;
   default_vendor_id?: number | null;
   brand?: string | null;
+  /** The price as typed; null clears it. */
+  typed_price?: TypedPack | null;
+  /** Owner only. null clears it. */
+  mrp?: TypedPack | null;
 }
 
 /** One changed row from the setup grid; only the fields sent change. */

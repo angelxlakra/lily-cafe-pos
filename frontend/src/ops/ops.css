@@ -559,3 +559,5 @@
   .att-row .seg button { flex: 1 1 auto; padding: 0 6px; }
   .att-maths td:first-child { white-space: normal; }
 }
+/* The MRP box: as wide as "250 / 400 g", not the whole column. */
+.ops-inv-t td.mrp .cell-in { max-width: 130px; margin-left: auto; display: block; }
