@@ -215,7 +215,7 @@ Each session updates only its own bullet's **Status:** line below.
 The Lily pieces don't filter or switch on it; Mary's Kitchen adds the token claim, a
 `current_branch` dependency and the filters, and adds `branch` to existing tables.
 
-1. **MRP and prices as typed.** Status: built, PR to `pre-release` (branch `claude/mrp-typed-prices-6bf8fc`).
+1. **MRP and prices as typed.** Status: built, PR #84 to `pre-release` (https://github.com/angelxlakra/lily-cafe-pos/pull/84).
    - Typed prices and MRP are stored as the owner types them ("₹58 / 400 g": amount, pack qty,
      pack unit). Costing works from that at full precision; nothing rounds per gram. The 2-decimal
      per-g warning (orange outline in `InventorySetupGrid`) goes away and no item changes unit.
