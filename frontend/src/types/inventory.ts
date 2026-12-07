@@ -172,6 +172,22 @@ export interface PurchaseDay {
   items: Record<string, DayItemColumns>;
   /** Today's sheet; past days are read-only (and owner-only). */
   editable: boolean;
+  /** Every edit and delete of this day's lines, oldest first, with its reason. */
+  edit_history: PurchaseEditEntry[];
+}
+
+/** One edit or delete of a purchase line. `changes` holds [old, new] per changed field; a delete's new is null. */
+export interface PurchaseEditEntry {
+  id: number;
+  purchase_id: number;
+  item_name: string;
+  action: 'edit' | 'delete';
+  /** The unit `changes.quantity` is in. */
+  unit: string;
+  changes: Partial<Record<'quantity' | 'total_amount' | 'pack_count' | 'vendor_name' | 'notes', [string | null, string | null]>>;
+  reason: string;
+  actor: string;
+  created_at: string;
 }
 
 export interface Vendor {

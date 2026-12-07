@@ -114,13 +114,14 @@ export const inventoryApi = {
     return response.data;
   },
 
-  editPurchase: async (id: number, data: Partial<Pick<PurchaseItem, 'quantity' | 'total_amount' | 'notes' | 'pack_count'>>): Promise<Purchase> => {
-    const response = await apiClient.patch<Purchase>(`/inventory/purchases/${id}`, data);
+  /** Correct a line on today's sheet. `reason` is required and kept in the day's edit history. */
+  editPurchase: async (id: number, reason: string, data: Partial<Pick<PurchaseItem, 'quantity' | 'total_amount' | 'notes' | 'pack_count'>>): Promise<Purchase> => {
+    const response = await apiClient.patch<Purchase>(`/inventory/purchases/${id}`, { ...data, reason });
     return response.data;
   },
 
-  deletePurchase: async (id: number): Promise<void> => {
-    await apiClient.delete(`/inventory/purchases/${id}`);
+  deletePurchase: async (id: number, reason: string): Promise<void> => {
+    await apiClient.delete(`/inventory/purchases/${id}`, { params: { reason } });
   },
 
   /** Bought something not in the list: name + unit, flagged for the owner. */

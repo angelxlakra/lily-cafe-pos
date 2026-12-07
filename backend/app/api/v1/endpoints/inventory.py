@@ -1,3 +1,4 @@
+import json
 from datetime import date, timedelta
 from typing import List, Optional
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
@@ -17,6 +18,7 @@ from app.models.inventory_models import (
     Vendor,
     presence_quantity,
 )
+from app.models.purchase_edit_models import PurchaseEditLog
 from app.core.business_day import (
     count_night, night_utc_bounds, utcnow,
 )
@@ -723,7 +725,42 @@ def get_purchases(
         "unpriced": sum(1 for t in rows if t.total_amount is None),
         "items": _day_columns(db, day, rows),
         "editable": day == today,
+        "edit_history": _edit_history(db, day),
     }
+
+# What the sheet's edit history shows of a line: the fields a person can change.
+_EDIT_FIELDS = ("quantity", "total_amount", "pack_count", "vendor_name", "notes")
+
+def _line_snapshot(t: InventoryTransaction) -> dict:
+    """The editable fields, quantity in the item's unit now (as the sheet shows it)."""
+    line = _purchase_dict(t)
+    return {k: line[k] for k in (*_EDIT_FIELDS, "unit")}
+
+def _log_purchase_edit(db: Session, user: TokenData, t: InventoryTransaction, before: dict,
+                       after: Optional[dict], reason: str) -> None:
+    """Add a history row for an edit (only the fields that changed) or a delete (after=None)."""
+    if after is None:
+        changes = {k: [before[k], None] for k in _EDIT_FIELDS if before[k] is not None}
+    else:
+        changes = {k: [before[k], after[k]] for k in _EDIT_FIELDS if before[k] != after[k]}
+    if not changes:
+        return
+    db.add(PurchaseEditLog(
+        purchase_id=t.id, item_id=t.item_id, item_name=t.item.name, business_date=count_night(),
+        unit=(after or before)["unit"],
+        action="delete" if after is None else "edit", changes=json.dumps(changes, default=str),
+        reason=reason, actor=user.username,
+    ))
+
+def _edit_history(db: Session, day: date) -> list:
+    rows = (
+        db.query(PurchaseEditLog).filter(PurchaseEditLog.business_date == day)
+        .order_by(PurchaseEditLog.id).all()
+    )
+    return [{
+        "id": r.id, "purchase_id": r.purchase_id, "item_name": r.item_name, "action": r.action, "unit": r.unit,
+        "changes": json.loads(r.changes), "reason": r.reason, "actor": r.actor, "created_at": r.created_at,
+    } for r in rows]
 
 def _day_columns(db: Session, day: date, rows: List[InventoryTransaction]) -> dict:
     """Per item bought that day: opening, bought, used, remaining, day-end, wastage.
@@ -989,9 +1026,11 @@ def edit_purchase(
     db: Session = Depends(get_db),
     current_user: TokenData = _STAFF,
 ):
-    """Correct a line on today's sheet: quantity moves stock by the difference."""
+    """Correct a line on today's sheet: quantity moves stock by the difference. Needs a reason."""
     t = _editable_purchase(db, purchase_id)
+    before = _line_snapshot(t)
     changes = edit.model_dump(exclude_unset=True)
+    reason = changes.pop("reason")
     if changes.get("vendor_id") is not None and not db.get(Vendor, changes["vendor_id"]):
         raise HTTPException(status_code=400, detail="Vendor not found")
     # Taken before anything moves: the line may itself be the price in force.
@@ -1010,15 +1049,27 @@ def edit_purchase(
             t.price_status, t.price_reviewed_at = pricing.PRICE_APPROVED, utcnow()
     if t.total_amount is not None and t.total_amount == 0 and not (t.notes or "").strip():
         raise HTTPException(status_code=422, detail="A purchase of ₹0 needs a note saying why (e.g. free from the vendor)")
+    db.flush()
+    db.refresh(t, ["vendor"])
+    _log_purchase_edit(db, current_user, t, before, _line_snapshot(t), reason)
     db.commit()
     db.refresh(t)
     _purchase_moved(db, current_user, [t.item], "purchase edited")
     return _purchase_dict(t)
 
 @router.delete("/purchases/{purchase_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_purchase(purchase_id: int, db: Session = Depends(get_db), current_user: TokenData = _STAFF):
-    """Remove a line logged by mistake today, taking its stock back out."""
+def delete_purchase(
+    purchase_id: int,
+    reason: str = Query(..., max_length=300, description="Why the line is removed; kept in the sheet's edit history"),
+    db: Session = Depends(get_db),
+    current_user: TokenData = _STAFF,
+):
+    """Remove a line logged by mistake today, taking its stock back out. Needs a reason."""
+    reason = reason.strip()
+    if not reason:
+        raise HTTPException(status_code=422, detail="Say why this line is removed")
     t = _editable_purchase(db, purchase_id)
+    _log_purchase_edit(db, current_user, t, _line_snapshot(t), None, reason)
     _move_purchase_stock(t, Decimal(0))
     item = t.item
     db.delete(t)

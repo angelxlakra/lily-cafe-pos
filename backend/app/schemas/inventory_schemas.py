@@ -1,7 +1,7 @@
-from typing import Literal, Optional, List
+from typing import Annotated, Literal, Optional, List
 from datetime import date, datetime
 from decimal import Decimal
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 from app.models.inventory_models import TransactionType
 
 # Category Schemas
@@ -131,8 +131,12 @@ class PurchaseCreate(BaseModel):
     # Default vendor for lines that don't name one — one bill, one vendor.
     vendor_id: Optional[int] = None
 
+# Why a purchase line was edited or deleted; required from everyone, kept in its edit history.
+EditReason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+
 class PurchaseEdit(BaseModel):
-    """A same-day correction to one purchase line. Only the fields sent change."""
+    """A same-day correction to one purchase line. Only the fields sent change; `reason` is required."""
+    reason: EditReason
     quantity: Optional[Decimal] = Field(None, gt=0)
     total_amount: Optional[Decimal] = Field(None, ge=0, max_digits=10, decimal_places=2)
     vendor_id: Optional[int] = None
