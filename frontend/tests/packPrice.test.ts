@@ -34,6 +34,7 @@ test('normalizedRate reads any pack per kg, L or piece', async () => {
   assert.equal(normalizedRate({ price: 30, quantity: 500, unit: 'ml' }), '₹60 / L');
   assert.equal(normalizedRate({ price: 120, quantity: 10, unit: 'pcs' }), '₹12 / pc');
   assert.equal(normalizedRate({ price: 99, quantity: 7, unit: 'g' }), '₹14,142.86 / kg');
+  assert.equal(normalizedRate({ price: 65, quantity: 400, unit: 'g' }), '₹162.50 / kg');
   assert.deepEqual(showPack({ price: 145, quantity: 1, unit: 'kg' }), { typed: '₹145 / kg', rate: null });
   assert.deepEqual(parseTyped('58', 'g'), { price: 58, quantity: 1, unit: 'g' });
   assert.deepEqual(parseTyped('58 / 400 g', 'pcs'), { price: 58, quantity: 400, unit: 'g' });

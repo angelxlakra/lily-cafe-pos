@@ -177,9 +177,11 @@ export default function OpsInventoryPage() {
                         <td className="n stock">{item.is_low_stock ? <span className="pill bad">{stockText(item)}</span> : stockText(item)}</td>
                         <td className="n alert">{alertText(item)}</td>
                         <td className="n price"><PriceText shown={price} empty={noPrice(item)} /></td>
-                        <td className="n price mrp">
-                          {item.has_recipe || isPresence(item) ? '—' : <MrpCell key={`${item.id}:${editText(item.mrp, item.unit)}`} item={item} editable={isOwner} />}
-                        </td>
+                        {item.has_recipe || isPresence(item) ? <td className="n mrp none">—</td> : (
+                          <td className={`n mrp${!isOwner && !item.mrp ? ' none' : ''}`}>
+                            <MrpCell key={`${item.id}:${editText(item.mrp, item.unit)}`} item={item} editable={isOwner} />
+                          </td>
+                        )}
                         <td className="n val">{value == null ? '' : rupees(value)}</td>
                         <td className="counted muted">{countedText(item, today)}</td>
                       </tr>

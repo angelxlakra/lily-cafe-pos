@@ -259,7 +259,7 @@ def _set_pack(item: InventoryItem, pack: Optional[inventory_schemas.PackPriceIn]
     """
     if pack is None:
         if kind == "price":
-            item.cost_per_unit = None  # the model clears the typed form with it
+            item.price_amount = item.price_qty = item.price_unit = item.cost_per_unit = None
         else:
             item.mrp_amount = item.mrp_qty = item.mrp_unit = None
         return False

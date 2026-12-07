@@ -551,11 +551,13 @@ Copy-paste only: nothing is sent automatically.
   page shows each line at MRP with the discount (₹ and %), and a total row per batch and per
   portion; lines without one read "no MRP". A g line on a packet with no pack size reads "set
   pack size" (the backend already refused to cost it). Made items have no MRP.
-- **Checked in the browser** on a seeded copy: the cookie with butter at ₹58 / 400 g costs ₹14.50
+- **Checked in the browser** on a fresh seeded DB: the cookie with butter at ₹58 / 400 g costs ₹14.50
   for 100 g before and after butter moves g -> kg; MRPs of ₹65 / 400 g and ₹250 / 400 g show
   −₹1.75 (10.8%) and −₹7.50 (12.0%), −₹2.31 a portion (11.7%) over both.
-- **Not done:** the Inventory page hides the Price and MRP columns on a phone (as before for
-  price); MRP is edited there on a laptop, or on the recipe page.
+- **On a phone** the Inventory page gives MRP its own labelled line (owner: a box; others: shown
+  when set). Price stays in the row's subtitle, as before.
+- **Deploy step:** run `price_history.record(db, "baseline", "system", "full-precision prices")`
+  once after deploying, so purchase prices read unrounded don't write rows on the next change.
 
 ## Session prompts
 

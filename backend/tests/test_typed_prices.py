@@ -63,6 +63,13 @@ def test_a_plain_number_replaces_the_typed_form(client, test_db, owner_headers):
     out = _patch(client, owner_headers, oil, cost_per_unit="200").json()
     assert out["typed_price"] == {"price": "200.0000", "pack_quantity": "1.0000", "pack_unit": "L"}
     assert Decimal(out["current_price"]) == 200
+    # Cleared, even when the cache was already empty (a packet price whose pack size went).
+    _patch(client, owner_headers, oil, typed_price=_pack(58, 400, "g"), unit="pcs")
+    client.patch(f"{API}/inventory/items", headers=owner_headers, json={"items": [{"id": oil.id, "pack_size": None, "pack_unit": None}]})
+    test_db.refresh(oil)
+    assert oil.cost_per_unit is None and oil.price_amount is not None
+    out = _patch(client, owner_headers, oil, typed_price=None).json()
+    assert out["typed_price"] is None and out["current_price"] is None
 
 
 def test_mrp_is_owner_only_and_never_costs(client, test_db, owner_headers, sample_menu_items):

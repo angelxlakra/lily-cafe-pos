@@ -35,8 +35,10 @@ const MEASURE: Record<string, { per: string; factor: number }> = {
 export function normalizedRate(pack: PackPrice): string {
   const measure = MEASURE[pack.unit.toLowerCase()];
   const per = measure ? measure.per : ['pcs', 'pc'].includes(pack.unit.toLowerCase()) ? 'pc' : pack.unit;
-  const rate = pack.price / (pack.quantity * (measure ? measure.factor : 1));
-  return formatPackPrice(Math.round(rate * 100) / 100, 1, per);
+  const rate = Math.round((pack.price / (pack.quantity * (measure ? measure.factor : 1))) * 100) / 100;
+  // Money with paise shows both digits: ₹162.50, not ₹162.5.
+  const digits = Number.isInteger(rate) ? 0 : 2;
+  return `₹${rate.toLocaleString('en-IN', { minimumFractionDigits: digits, maximumFractionDigits: digits })} / ${per}`;
 }
 
 type Num = number | string;
