@@ -235,6 +235,21 @@ def ensure_price_history_guard(bind=None) -> bool:
     return True
 
 
+def ensure_purchase_edit_guard(bind=None) -> bool:
+    """Make purchase_edits (the daily sheet's edit history) append-only, as dish_price_history."""
+    bind = bind or engine
+    if bind.dialect.name != "sqlite" or "purchase_edits" not in inspect(bind).get_table_names():
+        return False
+    with bind.begin() as conn:
+        for verb in ("UPDATE", "DELETE"):
+            conn.exec_driver_sql(
+                f"CREATE TRIGGER IF NOT EXISTS purchase_edits_no_{verb.lower()} "
+                f"BEFORE {verb} ON purchase_edits "
+                "BEGIN SELECT RAISE(ABORT, 'purchase_edits is append-only'); END"
+            )
+    return True
+
+
 def _table_info(bind, table: str):
     with bind.connect() as conn:
         return conn.exec_driver_sql(f"PRAGMA table_info({table})").fetchall()
@@ -251,6 +266,7 @@ def init_db():
     from app.models.costing_models import DishCosting, DishCostingIngredient, DishPriceHistory  # noqa - ensures dish costing tables are created
     from app.models import attendance_models  # noqa - staff, attendance, advances, payslips
     from app.models import waste_models  # noqa - waste log (append-only triggers come with the table)
+    from app.models.purchase_edit_models import PurchaseEditLog  # noqa - daily sheet edit history
 
     Base.metadata.create_all(bind=engine)
 
@@ -260,4 +276,5 @@ def init_db():
     ensure_inventory_columns(engine)
     ensure_costing_made_items(engine)
     ensure_price_history_guard(engine)
+    ensure_purchase_edit_guard(engine)
     ensure_cash_columns(engine)

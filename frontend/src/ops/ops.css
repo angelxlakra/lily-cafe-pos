@@ -276,6 +276,18 @@
 .ops-sheet td span.src, .ops-sheet td span.err { display: block; }
 .ops .sheet-cell { width: 76px; text-align: right; font-variant-numeric: tabular-nums; }
 .ops-sheet td.up { color: var(--ops-bad); font-weight: 600; }
+.ops-sheet tr.asking > td { border-bottom: 0; }
+.ops-sheet tr.sheet-why > td { background: var(--ops-bar); }
+.sheet-why .why-box { position: sticky; left: 0; display: inline-block; max-width: calc(100vw - 48px); }
+.sheet-why .what { margin-right: 10px; font-weight: 600; }
+.ops .sheet-why input { width: min(22rem, 100%); margin-right: 8px; }
+.ops .sheet-why .btn { margin-right: 6px; }
+.ops-edits { margin: 20px 0; }
+.ops-edits h2 { font-size: 17px; margin: 0 0 8px; }
+.ops-edits ul { list-style: none; margin: 0; padding: 0; }
+.ops-edits li { border-top: 1px solid var(--ops-rule); padding: 8px 0; }
+.ops-edits p { margin: 2px 0; }
+.ops-edits .why { color: var(--ops-muted); }
 .ops-line {
   display: grid; grid-template-columns: minmax(200px, 2fr) repeat(3, minmax(80px, 1fr)) minmax(120px, 1.2fr) auto auto;
   gap: 8px; align-items: end; margin: 12px 0; position: relative;

@@ -234,7 +234,7 @@ The Lily pieces don't filter or switch on it; Mary's Kitchen adds the token clai
      `dish_price_history`). A correction is a new row with `corrects_id` pointing at the old one,
      which shows "corrected by #n".
    - Replaces the old `WASTE` transaction-type idea and answers "staff meals: track them?" (yes, here).
-3. **Daily sheet edit history.** Status: not started.
+3. **Daily sheet edit history.** Status: built (2026-12-07), PR to `pre-release`; see "What shipped".
    - Who can edit stays as is (admin today, owner any day). Every edit or delete of a purchase line
      needs a typed reason, from everyone.
    - Append-only table: old → new values, who, when, reason. Shown under that day's sheet.
@@ -456,6 +456,18 @@ the order messages (7).
   new one "corrects #m". `corrects_id` is unique, so a row is corrected once; to fix a correction,
   correct the correction.
 - The log is newest first, From/To filter (last 30 days by default). Tests: `tests/test_waste_log.py`.
+
+**Daily sheet edit history (2026-12-07).** Every edit or delete of a purchase line needs a reason,
+from everyone; the API refuses a missing or blank one (422) before touching stock.
+- **Table `purchase_edits`**, append-only (SQLite triggers, `ensure_purchase_edit_guard`), no
+  foreign keys so a deleted line keeps its history: purchase id, item, the sheet's business date,
+  edit/delete, the unit, `changes` JSON (`{field: [old, new]}`, only fields that changed; a delete
+  has new = null), reason, who, when, `branch`.
+- **Who can edit is unchanged:** today's sheet only, until tonight's count takes the line in, for
+  admin and owner alike (`_editable_purchase`). The owner reads any day's history with that sheet.
+- **Sheet:** a changed cell is held until a reason is typed in a line under the row (several cells
+  under one reason; Save/Cancel, Enter/Escape); Remove asks the same way. "Edit history" lists the
+  day's changes under the sheet: old → new, who, when, why. Day-end count cells need no reason.
 
 **Inventory in one place (2026-11-03).** The old Inventory page is gone; everything it did now
 lives under `/admin/ops`.

@@ -10,9 +10,9 @@ import { costingKeys } from '../hooks/useCosting';
 import { inventoryKeys, useInventoryItems } from '../hooks/useInventory';
 import { describeApiError } from '../utils/apiError';
 import { isPresence, parseQty } from '../utils/countQuantity';
-import { localDate } from '../utils/formatDateTime';
+import { formatTime, localDate } from '../utils/formatDateTime';
 import { entryUnit, isPriceJump, lineColumns, parseRupees, pickItems, rupees, showQuantity, trim } from '../utils/purchaseSheet';
-import type { DayItemColumns, InventoryItem, Purchase, PurchaseItem } from '../types/inventory';
+import type { DayItemColumns, InventoryItem, Purchase, PurchaseEditEntry, PurchaseItem } from '../types/inventory';
 import { useApproveAllPrices, useOverview, usePendingPrices, usePurchaseDay, useReviewPrice } from './api';
 import type { PendingPrice, RippleDish } from './api';
 
@@ -444,6 +444,7 @@ export default function DailySheetPage() {
                 presence={presenceIds.has(purchase.item_id)}
                 columns={firstLineOf.has(purchase.id) ? day?.items[purchase.item_id] : undefined}
                 editable={editable}
+                cols={cols}
                 onSaved={refresh}
               />
             ))}
@@ -480,7 +481,59 @@ export default function DailySheetPage() {
           </tfoot>
         </table>
       </div>
+
+      {!!day?.edit_history.length && <EditHistory entries={day.edit_history} />}
     </>
+  );
+}
+
+// ---------- Edit history ----------
+
+const EDIT_LABELS = { quantity: 'Quantity', total_amount: 'Amount', pack_count: 'Packs', vendor_name: 'Vendor', notes: 'Note' } as const;
+
+/** The day's edits and removals, oldest first: what changed (old → new), who, when, why. */
+function EditHistory({ entries }: { entries: PurchaseEditEntry[] }) {
+  const show = (entry: PurchaseEditEntry, field: keyof typeof EDIT_LABELS, value: string | null) => {
+    if (value == null || value === '') return '—';
+    if (field === 'total_amount') return rupees(Number(value));
+    if (field === 'quantity') {
+      const { label, factor } = entryUnit(entry.unit);
+      return `${trim(Number(value) / factor)} ${label}`;
+    }
+    return field === 'pack_count' ? trim(Number(value)) : value;
+  };
+  return (
+    <section className="ops-edits" aria-labelledby="edits-h">
+      <h2 id="edits-h">Edit history</h2>
+      <ul>
+        {entries.map(entry => (
+          <li key={entry.id}>
+            <p>
+              <b>{entry.item_name}</b> {entry.action === 'delete' ? 'removed' : 'edited'}
+              <span className="muted"> · {entry.actor} · {formatTime(entry.created_at)}</span>
+            </p>
+            {entry.action === 'edit' ? (
+              <p>
+                {(Object.keys(entry.changes) as (keyof typeof EDIT_LABELS)[]).map((field, i) => {
+                  const [from, to] = entry.changes[field]!;
+                  return (
+                    <span key={field}>
+                      {i > 0 && ', '}{EDIT_LABELS[field]} {show(entry, field, from)} → <b>{show(entry, field, to)}</b>
+                    </span>
+                  );
+                })}
+              </p>
+            ) : (
+              <p className="muted">
+                Was {show(entry, 'quantity', entry.changes.quantity?.[0] ?? null)}
+                {entry.changes.total_amount && <> for {show(entry, 'total_amount', entry.changes.total_amount[0])}</>}
+              </p>
+            )}
+            <p className="why">Why: {entry.reason}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -591,68 +644,115 @@ function ApprovalCard({ p, targets, busy, onReview }: {
 
 // ---------- Rows ----------
 
+type Draft = { unitQty?: number; rate?: number; count?: number };
+const DRAFT_LABELS: Record<keyof Draft, string> = { unitQty: 'Unit qty', rate: 'Rate', count: 'Purchased' };
+
 /**
- * One saved line. On an editable day the staff cells are inputs that save on
- * Enter or leaving the cell; the day-end cell writes tonight's count.
+ * One saved line. On an editable day the staff cells are inputs; a changed
+ * cell is held as a draft until a reason is typed in the line below it and
+ * saved (several cells can change under one reason). Removing asks for a
+ * reason the same way. The day-end cell writes tonight's count, no reason.
  */
-function SheetRow({ purchase, brand, presence, columns, editable, onSaved }: {
+function SheetRow({ purchase, brand, presence, columns, editable, cols, onSaved }: {
   purchase: Purchase;
   brand?: string | null;
   presence: boolean;
   /** The owners' columns, on the item's first line of the day only. */
   columns?: DayItemColumns;
   editable: boolean;
+  cols: number;
   onSaved: () => void;
 }) {
   const { unitQty, rate, count } = lineColumns(purchase.quantity, purchase.total_amount, purchase.pack_count, purchase.unit);
   const { label, factor } = entryUnit(purchase.unit);
   const [error, setError] = useState<string | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const saved: Draft = { unitQty, rate: rate ?? undefined, count };
 
-  const run = async (action: () => Promise<unknown>) => {
+  /** `reasoned`: the held edit or removal was saved, so its reason line closes (a day-end save leaves it open). */
+  const run = async (action: () => Promise<unknown>, reasoned = false) => {
     try {
       setError(null);
+      setBusy(true);
       await action();
+      if (reasoned) {
+        setDraft(null);
+        setConfirmRemove(false);
+        setReason('');
+      }
       onSaved();
     } catch (e) {
       setError(describeApiError(e));
+    } finally {
+      setBusy(false);
     }
   };
 
-  /** Re-save the line from its three staff columns. */
-  const change = (next: { unitQty?: number; rate?: number; count?: number }) => {
-    const u = next.unitQty ?? unitQty;
-    const r = next.rate ?? rate ?? 0;
-    const c = next.count ?? count;
-    run(() => inventoryApi.editPurchase(purchase.id, {
-      total_amount: Math.round(r * c * 100) / 100,
-      ...(presence ? {} : { quantity: u * c * factor, pack_count: c }),
-    }));
+  const cancel = () => {
+    setDraft(null);
+    setConfirmRemove(false);
+    setReason('');
+    setError(null);
   };
 
-  const numberCell = (value: number | null, ariaLabel: string, onCommit: (n: number) => void, disabled = false) =>
-    editable && !disabled
-      ? <CellInput value={value} ariaLabel={`${purchase.item_name} ${ariaLabel}`} onCommit={onCommit} />
-      : (value == null || disabled ? '—' : trim(value));
+  /** Hold a changed cell until a reason is given; back to the saved value drops it. */
+  const hold = (field: keyof Draft, n: number) => {
+    setConfirmRemove(false);
+    setDraft(d => {
+      const next = { ...d, [field]: n };
+      if (n === saved[field]) delete next[field];
+      return Object.keys(next).length ? next : null;
+    });
+  };
+
+  /** Re-save the line from its three staff columns, drafts over saved values. */
+  const saveDraft = () => {
+    const u = draft?.unitQty ?? unitQty;
+    const r = draft?.rate ?? rate ?? 0;
+    const c = draft?.count ?? count;
+    run(() => inventoryApi.editPurchase(purchase.id, reason.trim(), {
+      total_amount: Math.round(r * c * 100) / 100,
+      ...(presence ? {} : { quantity: u * c * factor }),
+      // Only when it means something, so the edit history doesn't read "Packs — → 1".
+      ...(presence || (purchase.pack_count == null && draft?.count === undefined) ? {} : { pack_count: c }),
+    }), true);
+  };
+
+  const numberCell = (field: keyof Draft, ariaLabel: string, positive: boolean, disabled = false) => {
+    const value = disabled ? null : draft?.[field] ?? saved[field] ?? null;
+    return editable && !disabled
+      ? <CellInput value={value} ariaLabel={`${purchase.item_name} ${ariaLabel}`} onCommit={n => (!positive || n > 0) && hold(field, n)} />
+      : (value == null ? '—' : trim(value));
+  };
+  const asking = draft != null || confirmRemove;
+  const submit = () => {
+    if (!reason.trim() || busy) return;
+    if (draft) saveDraft();
+    else run(() => inventoryApi.deletePurchase(purchase.id, reason.trim()), true);
+  };
 
   const stock = (value: number | string | null | undefined, empty: string) =>
     value == null ? <span className="muted">{empty}</span> : `${trim(Number(value) / factor)} ${label}`;
 
   return (
-    <tr>
+    <>
+    <tr className={asking ? 'asking' : undefined}>
       <td>
         <b>{purchase.item_name}</b>
         {purchase.price_status === 'pending' && <> <span className="pill warn">awaiting approval</span></>}
         {(purchase.vendor_name || purchase.notes) && <span className="src">{[purchase.vendor_name, purchase.notes].filter(Boolean).join(' · ')}</span>}
-        {error && <span role="alert" className="err">{error}</span>}
+        {error && !asking && <span role="alert" className="err">{error}</span>}
       </td>
       <td>{brand ?? ''}</td>
       <td className="n">
-        {numberCell(presence ? null : unitQty, 'unit quantity', n => n > 0 && change({ unitQty: n }), presence)}
+        {numberCell('unitQty', 'unit quantity', true, presence)}
         {!presence && <span className="muted"> {label}</span>}
       </td>
-      <td className="n">{numberCell(rate, 'rate', n => change({ rate: n }))}</td>
-      <td className="n">{numberCell(presence ? null : count, 'purchased', n => n > 0 && change({ count: n }), presence)}</td>
+      <td className="n">{numberCell('rate', 'rate', false)}</td>
+      <td className="n">{numberCell('count', 'purchased', true, presence)}</td>
       <td className="n">{purchase.total_amount == null ? '—' : rupees(purchase.total_amount)}</td>
       {columns ? (
         <>
@@ -678,17 +778,44 @@ function SheetRow({ purchase, brand, presence, columns, editable, onSaved }: {
       )}
       {editable && (
         <td>
-          {confirmRemove ? (
-            <>
-              <button type="button" className="btn ghost" onClick={() => run(() => inventoryApi.deletePurchase(purchase.id))}>Remove</button>{' '}
-              <button type="button" className="btn ghost" onClick={() => setConfirmRemove(false)}>Keep</button>
-            </>
-          ) : (
-            <button type="button" className="icon-btn" aria-label={`Remove ${purchase.item_name}`} onClick={() => setConfirmRemove(true)}>✕</button>
-          )}
+          <button
+            type="button" className="icon-btn" aria-label={`Remove ${purchase.item_name}`}
+            onClick={() => { setDraft(null); setConfirmRemove(true); }}
+          >✕</button>
         </td>
       )}
     </tr>
+    {editable && asking && (
+      <tr className="sheet-why">
+        <td colSpan={cols}>
+          <div className="why-box">
+          <span className="what">
+            {draft
+              ? (Object.keys(draft) as (keyof Draft)[]).map(f => `${DRAFT_LABELS[f]} ${saved[f] == null ? '—' : trim(saved[f]!)} → ${trim(draft[f]!)}`).join(', ')
+              : `Remove ${purchase.item_name}`}
+          </span>
+          <input
+            autoFocus
+            aria-label={`Why ${draft ? 'change' : 'remove'} ${purchase.item_name}?`}
+            placeholder={draft ? 'Why? e.g. typed the wrong rate' : 'Why? e.g. logged twice'}
+            maxLength={300}
+            value={reason}
+            onChange={event => setReason(event.target.value)}
+            onKeyDown={event => {
+              if (event.key === 'Enter') submit();
+              if (event.key === 'Escape') cancel();
+            }}
+          />
+          <button type="button" className="btn" disabled={!reason.trim() || busy} onClick={submit}>
+            {draft ? 'Save' : 'Remove'}
+          </button>
+          <button type="button" className="btn ghost" onClick={cancel}>{draft ? 'Cancel' : 'Keep'}</button>
+          {error && <span role="alert" className="err">{error}</span>}
+          </div>
+        </td>
+      </tr>
+    )}
+    </>
   );
 }
 

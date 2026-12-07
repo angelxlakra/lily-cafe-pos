@@ -232,7 +232,7 @@ def test_a_line_can_be_corrected_the_same_day(client, auth_headers, test_db, chi
     purchase_id = _log(client, auth_headers, chicken, 4, 1280)  # stock 2 -> 6
 
     fixed = client.patch(f"/api/v1/inventory/purchases/{purchase_id}", headers=auth_headers,
-                         json={"quantity": 3, "total_amount": 960})
+                         json={"reason": "fix", "quantity": 3, "total_amount": 960})
 
     assert fixed.status_code == 200, fixed.json()
     test_db.expire_all()
@@ -240,7 +240,7 @@ def test_a_line_can_be_corrected_the_same_day(client, auth_headers, test_db, chi
     t = test_db.get(InventoryTransaction, purchase_id)
     assert (t.quantity, t.new_quantity, t.total_amount) == (Decimal("3"), Decimal("5"), Decimal("960"))
 
-    gone = client.delete(f"/api/v1/inventory/purchases/{purchase_id}", headers=auth_headers)
+    gone = client.delete(f"/api/v1/inventory/purchases/{purchase_id}", headers=auth_headers, params={"reason": "fix"})
     assert gone.status_code == 204
     test_db.expire_all()
     assert test_db.get(InventoryItem, chicken.id).current_quantity == Decimal("2")
@@ -254,7 +254,7 @@ def test_once_counted_a_line_is_an_adjustment_not_an_edit(client, auth_headers, 
     assert counted.status_code == 201, counted.json()
 
     response = client.patch(f"/api/v1/inventory/purchases/{purchase_id}", headers=auth_headers,
-                            json={"quantity": 3})
+                            json={"reason": "fix", "quantity": 3})
 
     assert response.status_code == 409
 
@@ -262,7 +262,7 @@ def test_once_counted_a_line_is_an_adjustment_not_an_edit(client, auth_headers, 
 def test_an_old_line_cannot_be_edited(client, auth_headers, test_db, chicken):
     old = _purchase(test_db, chicken, "4", "1280", datetime(2026, 8, 12, 5))
 
-    assert client.delete(f"/api/v1/inventory/purchases/{old.id}", headers=auth_headers).status_code == 409
+    assert client.delete(f"/api/v1/inventory/purchases/{old.id}", headers=auth_headers, params={"reason": "fix"}).status_code == 409
 
 
 # --- the picker ----------------------------------------------------------------------
