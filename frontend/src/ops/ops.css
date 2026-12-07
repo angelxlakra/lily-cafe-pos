@@ -606,3 +606,22 @@
   .waste-t td.x { margin-top: 6px; }
   .waste-t td.x .btn { min-height: 44px; white-space: nowrap; }
 }
+/* Vendors (owner): list, and an edit form with the order message's live preview */
+.ops-vendors > .top { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
+.ops-vendors .notes { margin: 4px 0 0; white-space: pre-wrap; }
+.ops-vendor-form { display: grid; gap: 14px; }
+.ops-vendor-form .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.ops-vendor-form .fields .wide { grid-column: 1 / -1; }
+.ops-vendor-form label { display: grid; gap: 4px; font-size: 14px; color: var(--ops-muted); }
+.ops-vendor-form input { min-height: 44px; font-size: 16px; color: var(--ops-fg); }
+.ops-vendor-form .tpl { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px 20px; }
+.ops-vendor-form .tpl-edit, .ops-vendor-form .tpl-preview { display: grid; gap: 6px; align-content: start; }
+.ops-vendor-form .tpl-edit > label { font-size: 14px; color: var(--ops-muted); }
+.ops-vendor-form textarea {
+  font: 15px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ops-fg); padding: 8px; resize: vertical;
+  border: 1px solid var(--ops-typed-line); border-radius: 4px; background: var(--ops-typed);
+}
+.ops-vendor-form textarea:focus-visible { outline: 2px solid var(--ops-fg); outline-offset: 1px; }
+.ops-vendor-form .tpl-preview .ops-msg { margin-top: 0; }
+.ops-vendor-form .tpl-preview pre { padding-right: 12px; }
+.ops-vendor-form p.muted { margin: 0; }

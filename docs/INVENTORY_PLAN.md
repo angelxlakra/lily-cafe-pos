@@ -238,7 +238,7 @@ The Lily pieces don't filter or switch on it; Mary's Kitchen adds the token clai
    - Who can edit stays as is (admin today, owner any day). Every edit or delete of a purchase line
      needs a typed reason, from everyone.
    - Append-only table: old → new values, who, when, reason. Shown under that day's sheet.
-4. **Vendor management.** Status: not started.
+4. **Vendor management.** Status: built (2026-12-07), PR to `pre-release`; see "What shipped".
    - Owner-only page: add, edit, delete. Delete archives (purchases keep the name).
    - Each vendor has its own order message template with placeholders (`{vendor}`, `{date}`,
      `{items}`); `{items}` is one line per item in one shared format ("Onion – 5 kg"). Copied to
@@ -468,6 +468,19 @@ from everyone; the API refuses a missing or blank one (422) before touching stoc
 - **Sheet:** a changed cell is held until a reason is typed in a line under the row (several cells
   under one reason; Save/Cancel, Enter/Escape); Remove asks the same way. "Edit history" lists the
   day's changes under the sheet: old → new, who, when, why. Day-end count cells need no reason.
+
+**Vendor management (December batch, 4).** An owner-only **Vendors** page (`/admin/ops/vendors`):
+list, add, edit (name, phone, notes, order message) and delete. Delete archives (`archived_at`):
+past purchases keep the name, `GET /vendors` and so every picker leaves the vendor out, and items
+that had them as usual vendor go back to Unassigned. Typing an archived vendor's name again (daily
+sheet or Add) brings the same vendor back, history joined. `PATCH`/`DELETE /vendors` are owner-only;
+`POST` stays open to admin for the daily sheet but keeps only the name unless the owner sends it.
+Each vendor's `message_template` takes `{vendor}`, `{date}` (today, "7 Dec 2026"), `{items}` and
+`{greeting}`; blank means the default, which is exactly today's message
+("{greeting}. Please send tomorrow:" then the items). `{items}` is one line per item in today's
+format ("• Onion — 5 kg", the name alone for yes/no items), kept so the default didn't change. The
+API refuses a template without `{items}`. The editor shows a live preview with sample items and
+buttons to insert each placeholder; the Order page's Copy uses the vendor's template.
 
 **Inventory in one place (2026-11-03).** The old Inventory page is gone; everything it did now
 lives under `/admin/ops`.

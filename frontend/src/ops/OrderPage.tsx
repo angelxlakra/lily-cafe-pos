@@ -16,7 +16,7 @@ import { describeApiError } from '../utils/apiError';
 import { formatQty } from '../utils/countQuantity';
 import { toast } from '../utils/toast';
 import {
-  groupOrders, parseOrderQuantity, renderMessage, suggestQuantity, unitFor, type OrderGroup, type OrderLine,
+  expandTemplate, groupOrders, parseOrderQuantity, suggestQuantity, unitFor, type OrderGroup, type OrderLine,
 } from '../utils/orderMessage';
 import type { InventoryItem, Vendor } from '../types/inventory';
 
@@ -103,7 +103,7 @@ function VendorOrder({ group, isOwner, quantities, left, onQuantity, onToggle, o
       unit: item.unit,
       quantity: item.count_mode === 'presence' ? null : parseOrderQuantity(quantityText(item)),
     }));
-  const message = renderMessage(lines, new Date().getHours());
+  const message = expandTemplate(vendor?.message_template, { vendor: vendor?.name ?? '', date: new Date(), lines });
 
   const copy = async () => {
     try {

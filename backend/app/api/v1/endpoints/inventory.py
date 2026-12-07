@@ -304,7 +304,7 @@ def _apply_packs(item: InventoryItem, changes: dict, sent) -> bool:
 def _check_vendors(db: Session, vendor_ids: set) -> None:
     """A default vendor must exist: SQLite doesn't enforce the foreign key."""
     vendor_ids = vendor_ids - {None}
-    known = {v.id for v in db.query(Vendor.id).filter(Vendor.id.in_(vendor_ids))} if vendor_ids else set()
+    known = {v.id for v in db.query(Vendor.id).filter(Vendor.id.in_(vendor_ids), Vendor.archived_at.is_(None))} if vendor_ids else set()
     if vendor_ids - known:
         raise HTTPException(status_code=400, detail=f"Vendors not found: {sorted(vendor_ids - known)}")
 
@@ -1105,8 +1105,8 @@ def quick_create_item(
 
 @router.get("/vendors", response_model=List[inventory_schemas.Vendor])
 def get_vendors(db: Session = Depends(get_db), current_user: TokenData = _READ):
-    """All vendors, by name. The vendor screen is a later module."""
-    return db.query(Vendor).order_by(Vendor.name).all()
+    """Vendors still in use, by name. Archived ones drop out of every picker."""
+    return db.query(Vendor).filter(Vendor.archived_at.is_(None)).order_by(Vendor.name).all()
 
 @router.post("/vendors", response_model=inventory_schemas.Vendor, status_code=status.HTTP_201_CREATED)
 def create_vendor(
@@ -1114,18 +1114,25 @@ def create_vendor(
     db: Session = Depends(get_db),
     current_user: TokenData = _STAFF,
 ):
-    """Add a vendor. Staff can, so a new shop never holds up the purchase sheet.
+    """Add a vendor. Staff can, so a new shop never holds up the purchase sheet;
+    only the owner's phone, notes and message are kept (the Vendors page).
 
     A vendor with the same name is returned instead of duplicated, so two
-    devices typing the same new shop don't split its purchase history.
+    devices typing the same new shop don't split its purchase history. An
+    archived one of that name comes back: same shop, same history.
     """
     name = vendor.name.strip()
     if not name:
         raise HTTPException(status_code=422, detail="Vendor name is blank")
     existing = db.query(Vendor).filter(func.lower(Vendor.name) == name.lower()).first()
     if existing:
+        if existing.archived_at is not None:
+            existing.archived_at = None
+            db.commit()
+            db.refresh(existing)
         return existing
-    new_vendor = Vendor(**{**vendor.model_dump(), "name": name})
+    fields = vendor.model_dump() if current_user.role == UserRole.OWNER else {}
+    new_vendor = Vendor(**{**fields, "name": name})
     db.add(new_vendor)
     db.commit()
     db.refresh(new_vendor)
@@ -1138,9 +1145,9 @@ def update_vendor(
     db: Session = Depends(get_db),
     current_user: TokenData = _OWNER,
 ):
-    """Rename a vendor or set their phone. Owner only; two vendors can't share a name."""
+    """Change a vendor's name, phone, notes or message. Owner only; two vendors can't share a name."""
     vendor = db.get(Vendor, vendor_id)
-    if not vendor:
+    if not vendor or vendor.archived_at is not None:
         raise HTTPException(status_code=404, detail="Vendor not found")
     data = changes.model_dump(exclude_unset=True)
     if "name" in data:
@@ -1149,15 +1156,28 @@ def update_vendor(
             raise HTTPException(status_code=422, detail="Vendor name is blank")
         clash = db.query(Vendor).filter(func.lower(Vendor.name) == name.lower(), Vendor.id != vendor_id).first()
         if clash:
-            raise HTTPException(status_code=409, detail=f"There is already a vendor called {clash.name}")
+            deleted = " (deleted; add it again to bring it back)" if clash.archived_at else ""
+            raise HTTPException(status_code=409, detail=f"There is already a vendor called {clash.name}{deleted}")
         data["name"] = name
-    if "phone" in data:
-        data["phone"] = (data["phone"] or "").strip() or None
+    for key in ("phone", "notes"):
+        if key in data:
+            data[key] = (data[key] or "").strip() or None
     for key, value in data.items():
         setattr(vendor, key, value)
     db.commit()
     db.refresh(vendor)
     return vendor
+
+@router.delete("/vendors/{vendor_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_vendor(vendor_id: int, db: Session = Depends(get_db), current_user: TokenData = _OWNER):
+    """Archive, never delete: past purchases keep the vendor's name. Items that
+    used them as their usual vendor go back to Unassigned on the Order page."""
+    vendor = db.get(Vendor, vendor_id)
+    if not vendor or vendor.archived_at is not None:
+        raise HTTPException(status_code=404, detail="Vendor not found")
+    vendor.archived_at = func.now()
+    db.query(InventoryItem).filter(InventoryItem.default_vendor_id == vendor_id).update({"default_vendor_id": None})
+    db.commit()
 
 @router.post("/transactions/usage", status_code=status.HTTP_201_CREATED)
 def record_usage(

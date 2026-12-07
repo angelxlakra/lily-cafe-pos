@@ -26,6 +26,7 @@ import OpsLayout from './ops/OpsLayout.tsx'
 import OpsInventoryPage from './ops/OpsInventoryPage.tsx'
 import DailySheetPage from './ops/DailySheetPage.tsx'
 import OpsOrderPage from './ops/OrderPage.tsx'
+import VendorsPage from './ops/VendorsPage.tsx'
 import StockLogPage from './ops/StockLogPage.tsx'
 import SetupPage from './ops/SetupPage.tsx'
 import RecipePage from './ops/RecipePage.tsx'
@@ -171,6 +172,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
               <Route path="staff" element={<ProtectedRoute requiredRole="owner"><StaffPage /></ProtectedRoute>} />
               <Route path="pay" element={<ProtectedRoute requiredRole="owner"><PayPage /></ProtectedRoute>} />
               <Route path="waste" element={<WastePage />} />
+              <Route path="vendors" element={<ProtectedRoute requiredRole="owner"><VendorsPage /></ProtectedRoute>} />
             </Route>
 
             {/* Standalone unlisted tool — auth required, but no sidebar chrome */}
