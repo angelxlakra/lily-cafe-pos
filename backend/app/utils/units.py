@@ -97,3 +97,18 @@ def to_item_unit(quantity, unit: str, item_unit: str, pack_size=None, pack_unit:
         if not (pack_size and pack_unit and compatible(unit, pack_unit)):
             raise
     return convert(quantity, unit, pack_unit) / Decimal(pack_size)
+
+
+def pack_rate(amount, pack_quantity, pack_unit, item_unit: str, pack_size=None, bridge_unit: str | None = None) -> Decimal | None:
+    """A typed price ("₹58 / 400 g") per the item's own unit, at full precision.
+
+    None when the pack can't be read in the item's unit (a g price on a pcs
+    item with no pack size). Never rounded: ₹99 / 7 g × 700 g is ₹9,900.00.
+    """
+    if amount is None or not pack_quantity or not pack_unit:
+        return None
+    try:
+        quantity = to_item_unit(pack_quantity, pack_unit, item_unit, pack_size, bridge_unit)
+    except IncompatibleUnitError:
+        return None
+    return Decimal(amount) / quantity if quantity > 0 else None

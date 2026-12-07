@@ -285,7 +285,7 @@ def test_small_unit_pack_price_is_exact(client, test_db, owner_headers, sample_m
         assert Decimal(r.json()["ingredients"][0]["line_cost"]) == Decimal(cost)
 
 
-def test_pack_price_rejects_unknown_unit_and_clears_stale_pack(client, test_db, owner_headers):
+def test_pack_price_rejects_unknown_unit_and_keeps_the_pack(client, test_db, owner_headers):
     flour = _item(test_db, "Flour", "kg")
     flour.pack_size, flour.pack_unit = Decimal(5), "pcs"
     test_db.commit()
@@ -293,7 +293,9 @@ def test_pack_price_rejects_unknown_unit_and_clears_stale_pack(client, test_db, 
                     json={"price": "35", "pack_quantity": "500", "pack_unit": "bogus"})
     assert r.status_code == 400
     out = _pack_price(client, owner_headers, flour, 35, 500, "g")
-    assert out["pack_size"] is None and out["pack_unit"] is None
+    # The price lives in its own fields now, so the pack size is the owner's to keep.
+    assert Decimal(str(out["pack_size"])) == 5 and out["pack_unit"] == "pcs"
+    assert Decimal(out["current_price"]) == 70
 
 
 def test_cost_flows_through_two_levels_and_patch_with_yield(client, test_db, owner_headers, sample_menu_items):
@@ -328,7 +330,7 @@ def test_cross_family_pack_price_is_refused_but_packets_still_work(client, test_
     r = client.post(f"{API}/inventory/items/{vanilla.id}/pack-price", headers=owner_headers,
                     json={"price": "439", "pack_quantity": "500", "pack_unit": "ml"})
     assert r.status_code == 400
-    assert r.json()["detail"] == "Vanilla is counted in g; give the pack in g or kg, or change its unit first"
+    assert r.json()["detail"] == "Vanilla is counted in g; give the price in g or kg"
     test_db.refresh(vanilla)
     assert vanilla.cost_per_unit is None
     # A count item priced by weight is a packet: unchanged.
@@ -360,7 +362,9 @@ def test_preview_works_for_a_saved_recipe(client, test_db, owner_headers, sample
 
 
 def test_tiny_pack_price_never_rounds_to_free(client, test_db, owner_headers):
-    # ₹1 for 50 kg is ₹0.00002 a gram; four places would make it ₹0.
+    # ₹1 for 50 kg is ₹0.00002 a gram: costing reads it exactly; the 4-place cache never says free.
     salt = _item(test_db, "Salt", "g")
     out = _pack_price(client, owner_headers, salt, 1, 50, "kg")
-    assert Decimal(out["current_price"]) == Decimal("0.0001")
+    assert Decimal(out["current_price"]) == Decimal("0.00002")
+    test_db.refresh(salt)
+    assert salt.cost_per_unit == Decimal("0.0001")

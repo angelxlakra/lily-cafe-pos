@@ -23,6 +23,19 @@ class InventoryCategory(InventoryCategoryBase):
     class Config:
         from_attributes = True
 
+class PackPriceIn(BaseModel):
+    """"₹58 for a 400 g pack": what the owner knows, rather than a price per unit."""
+    price: Decimal = Field(..., gt=0)
+    pack_quantity: Decimal = Field(..., gt=0)
+    pack_unit: str = Field(..., min_length=1, max_length=20)
+
+class PriceBill(BaseModel):
+    """An approved purchase price as billed: ₹480 for 4 kg (2 packs)."""
+    total: Decimal
+    quantity: Decimal
+    unit: str
+    pack_count: Optional[Decimal] = None
+
 # Item Schemas
 class InventoryItemBase(BaseModel):
     name: str = Field(..., min_length=1, max_length=200)
@@ -51,6 +64,9 @@ class InventoryItemUpdate(BaseModel):
     pack_unit: Optional[str] = Field(None, min_length=1, max_length=20)
     default_vendor_id: Optional[int] = None
     brand: Optional[str] = Field(None, min_length=1, max_length=100)
+    # The price and MRP as typed ("₹58 / 400 g"); null clears. Owner-only, like every item write.
+    typed_price: Optional[PackPriceIn] = None
+    mrp: Optional[PackPriceIn] = None
 
 class BulkItemUpdate(InventoryItemUpdate):
     """One changed row from the setup grid. Only the fields sent are changed."""
@@ -78,6 +94,10 @@ class InventoryItem(InventoryItemBase):
     current_price: Optional[Decimal] = None
     price_source: Optional[Literal["purchase", "typed"]] = None
     price_as_of: Optional[datetime] = None  # purchase date; None for a typed price
+    price_bill: Optional[PriceBill] = None  # a purchase price as billed
+    typed_price: Optional[PackPriceIn] = None  # as the owner typed it
+    mrp: Optional[PackPriceIn] = None
+    mrp_rate: Optional[Decimal] = None  # MRP per the item's unit, unrounded
 
     class Config:
         from_attributes = True
@@ -278,9 +298,3 @@ class CountResult(CountSummary):
     skipped_item_names: List[str]
     emailed: bool
 
-
-class PackPriceIn(BaseModel):
-    """"₹58 for a 100 g pack": what the owner knows, rather than a price per unit."""
-    price: Decimal = Field(..., gt=0)
-    pack_quantity: Decimal = Field(..., gt=0)
-    pack_unit: str = Field(..., min_length=1, max_length=20)

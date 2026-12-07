@@ -64,6 +64,8 @@ class IngredientLineOut(BaseModel):
     price_as_of: Optional[datetime] = None
     reason: Optional[Literal["retired", "needs_pack_size", "unknown_unit", "no_price"]] = None
     is_presence: bool = False
+    exact_unit_price: Optional[Decimal] = None  # unit_price unrounded, for a per-kg rate
+    mrp_cost: Optional[Decimal] = None  # this line at MRP; None: no MRP
 
 
 class OverheadLineOut(BaseModel):
@@ -92,6 +94,9 @@ class CostBreakdownOut(BaseModel):
     suggested_price: Optional[Decimal]
     is_complete: bool
     warnings: List[str]
+    # Over the lines with an MRP only: their cost at MRP and what they actually cost.
+    mrp_cost: Optional[Decimal] = None
+    mrp_actual_cost: Optional[Decimal] = None
 
 
 class UsedIn(BaseModel):
