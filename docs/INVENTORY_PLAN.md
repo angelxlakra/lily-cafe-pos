@@ -46,6 +46,10 @@ Kept here as well as in the spine, because decisions are worth having in git his
 | 2026-11-02 | A purchase becomes the price only once an owner approves it. Owners' own entries are approved as they're made. Amends 2026-09-23 "price comes from the purchase log". |
 | 2026-11-02 | Brand is a plain field on the item. Two brands stocked at once are two items; nothing enforces either way. |
 | 2026-11-02 | AI insights and alerts wait for a second pass, after a couple of weeks of real prices. |
+| 2026-12-07 | Prices and MRP are stored as typed ("₹58 / 400 g") and shown with a normalized rate; costing never rounds per gram. |
+| 2026-12-07 | MRP is a reference only, owner-editable; the recipe page shows the discount against it. |
+| 2026-12-07 | The waste log is free text, record only, append-only; corrections are linked new rows. Staff meals go here. |
+| 2026-12-07 | Mary's Kitchen is a second branch in the same app; the login decides the branch, the owner switches. All purchases happen at Lily; Mary's gets stock by transfer, confirmed on receipt. |
 
 ## Ops redesign (2026-11-02)
 
@@ -202,6 +206,69 @@ Check these when reading. All are cheap to change.
 - AI insights and alerts (second pass).
 
 ## Next up
+
+**New (2026-12-07): the December batch.** Agreed with the owners on 2026-12-06/07. Seven pieces:
+six for Lily Cafe built in parallel (one PR each to `pre-release`), then Mary's Kitchen on top.
+Each session updates only its own bullet's **Status:** line below.
+
+**Branch convention (all pieces).** Every new table gets `branch String(20) NOT NULL default 'lily'`.
+The Lily pieces don't filter or switch on it; Mary's Kitchen adds the token claim, a
+`current_branch` dependency and the filters, and adds `branch` to existing tables.
+
+1. **MRP and prices as typed.** Status: not started.
+   - Typed prices and MRP are stored as the owner types them ("₹58 / 400 g": amount, pack qty,
+     pack unit). Costing works from that at full precision; nothing rounds per gram. The 2-decimal
+     per-g warning (orange outline in `InventorySetupGrid`) goes away and no item changes unit.
+   - Everywhere a price shows (setup grid, Inventory page, recipe page): the typed form, with a
+     normalized rate beside it (₹145 / kg, ₹60 / L, ₹12 / pc).
+   - MRP is a permanent reference field on the item, owner-only, editable from the Inventory page
+     and the recipe page; one value, so an edit anywhere shows everywhere. It never feeds costing.
+   - Recipe page: cost at MRP, actual cost and the discount between them (₹ and %), per line and
+     per portion. Lines with no MRP are left out of the discount and read "no MRP".
+   - A recipe line in g/ml on a pcs/pkt item with no pack size is flagged "set pack size", never
+     costed wrongly.
+2. **Waste log.** Status: not started.
+   - Free-text fields: date, item, quantity, consumed by, made by; plus recorded by (from login).
+     Record only, stock untouched.
+   - Admin and owner can add. Append-only, enforced in the database with triggers (as
+     `dish_price_history`). A correction is a new row with `corrects_id` pointing at the old one,
+     which shows "corrected by #n".
+   - Replaces the old `WASTE` transaction-type idea and answers "staff meals: track them?" (yes, here).
+3. **Daily sheet edit history.** Status: not started.
+   - Who can edit stays as is (admin today, owner any day). Every edit or delete of a purchase line
+     needs a typed reason, from everyone.
+   - Append-only table: old → new values, who, when, reason. Shown under that day's sheet.
+4. **Vendor management.** Status: not started.
+   - Owner-only page: add, edit, delete. Delete archives (purchases keep the name).
+   - Each vendor has its own order message template with placeholders (`{vendor}`, `{date}`,
+     `{items}`); `{items}` is one line per item in one shared format ("Onion – 5 kg"). Copied to
+     the clipboard as today.
+5. **Attendance and salary.** Status: not started.
+   - Staff (people, not logins): name, phone, monthly salary, overtime ₹/hour, joining date, branch.
+   - Settings per branch: weekly off days, whether weekly offs are paid, paid leaves per month,
+     carry-over.
+   - Admin marks each day: present, half day, absent, leave, off, plus overtime hours.
+   - Pay: salary ÷ days in month = day rate; half day = ½; absent and over-allowance leave unpaid;
+     overtime = hours × rate. Advances logged when given; repayment typed on each month's payslip;
+     running balance shown. Month payslip with a "paid" mark.
+   - Mary's Kitchen has its own staff. The owners may name an attendance app to match later.
+6. **Batch making.** Status: not started.
+   - "Made a batch" on a made item's page: number of batches and actual yield (defaults to the
+     recipe yield). Ingredients out per the recipe, actual yield in. Admin and owner.
+   - Shows on the day's sheet; a yield under the recipe's reads as a yield loss. Closes the
+     "nothing records made a batch" known gap.
+7. **Mary's Kitchen (second branch).** Status: waits for 1–6 to merge.
+   - Login decides branch: `lily_admin` → Lily, `mk_admin` → Mary's. One owner login sees both,
+     with a Lily / Mary's switch.
+   - Mary's: inventory and count, recipes and costing, waste log, vendors, staff and attendance,
+     cash counter. No tables or orders. Starts with an empty item list.
+   - Daily sales entry: number of orders, cash, UPI, card; total and average per order worked out;
+     total feeds Mary's cash counter.
+   - Transfers Lily → Mary's: Lily logs what it sent (stock out); Mary's sees "on its way" and
+     mk_admin taps Received, may change the quantity (short delivery noted). First transfer of an
+     item creates the matching Mary's item. A transferred item takes Lily's price at send time (a
+     made item its batch cost), which is where Mary's costing gets prices. All purchases happen at
+     Lily.
 
 **New (2026-11-03): dish price history (built; PR stacked on #77).** The owners want to see how each
 dish's numbers moved over time, and why. Today the menu price, typed prices, recipes and the
