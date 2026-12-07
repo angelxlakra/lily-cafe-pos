@@ -342,6 +342,11 @@
   .ops-inv-t td.stock { font-weight: 600; }
   .ops-inv-t td.alert { grid-column: 2; font-size: 14px; color: var(--ops-muted); }
   .ops-inv-t td.alert::before { content: 'alert '; }
+  /* MRP gets its own line on a phone, labelled since the header is hidden; nothing when there's none to show. */
+  .ops-inv-t td.mrp { grid-column: 1 / -1; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding-top: 4px; }
+  .ops-inv-t td.mrp::before { content: 'MRP'; color: var(--ops-muted); font-size: 14px; }
+  .ops-inv-t td.mrp.none { display: none; }
+  .ops-inv-t td.mrp .cell-in { margin-left: 0; }
 }
 
 /* Tonight's count: full screen, its own pinned bar */
@@ -559,3 +564,5 @@
   .att-row .seg button { flex: 1 1 auto; padding: 0 6px; }
   .att-maths td:first-child { white-space: normal; }
 }
+/* The MRP box: as wide as "250 / 400 g", not the whole column. */
+.ops-inv-t td.mrp .cell-in { max-width: 130px; margin-left: auto; display: block; }

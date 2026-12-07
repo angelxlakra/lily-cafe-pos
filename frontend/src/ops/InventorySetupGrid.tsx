@@ -20,6 +20,7 @@ import OpsConfirm from './OpsConfirm';
 import { costingKeys } from '../hooks/useCosting';
 import { describeApiError } from '../utils/apiError';
 import { formatQty, parseQty } from '../utils/countQuantity';
+import { editText, formatPackPrice, parseTyped, showPack } from './packPrice';
 import type { BulkItemUpdate, InventoryCategory, InventoryItem, Vendor } from '../types/inventory';
 
 type Field =
@@ -40,7 +41,8 @@ const COLUMNS: { field: Field; label: string; width: number; left?: number; nume
   { field: 'pack_size', label: 'Pack size', width: 104, numeric: true },
   { field: 'pack_unit', label: 'Pack unit', width: 104 },
   { field: 'min_threshold', label: 'Alert below', width: 120, numeric: true },
-  { field: 'cost_per_unit', label: 'Price ₹', width: 136, numeric: true },
+  // As typed: "58" is per the item's unit, "58 / 400 g" a pack price.
+  { field: 'cost_per_unit', label: 'Price ₹', width: 230 },
   // Who it's usually ordered from: groups tonight's order messages.
   { field: 'default_vendor_id', label: 'Vendor', width: 180 },
 ];
@@ -80,7 +82,7 @@ function toCells(item: InventoryItem): Cells {
     pack_size: num(item.pack_size),
     pack_unit: item.pack_unit ?? '',
     min_threshold: num(item.min_threshold),
-    cost_per_unit: num(item.cost_per_unit),
+    cost_per_unit: item.typed_price ? editText(item.typed_price, item.unit) : num(item.cost_per_unit),
     default_vendor_id: item.default_vendor_id ? String(item.default_vendor_id) : '',
   };
 }
@@ -89,6 +91,11 @@ function toCells(item: InventoryItem): Cells {
 function norm(field: Field, value: string): string {
   const text = value.trim();
   if (NUMERIC.has(field) && text !== '') return String(parseQty(text) ?? text);
+  if (field === 'cost_per_unit' && text !== '') {
+    // Unit-free on purpose: a bare price left alone through a g -> kg change isn't an edit.
+    const pack = parseTyped(text, '');
+    return pack ? `${pack.price}/${pack.quantity}${pack.unit.toLowerCase()}` : text;
+  }
   return text;
 }
 
@@ -102,16 +109,18 @@ function convertsUnit(original: Cells, cells: Cells): boolean {
 const isDirty = (field: Field, original: Cells, cells: Cells) => norm(field, original[field]) !== norm(field, cells[field]);
 const applies = (field: Field, cells: Cells) => cells.count_mode !== 'presence' || !NOT_FOR_PRESENCE.has(field);
 
-/**
- * Advice, not an error: a price per gram or ml keeps only two decimals, so
- * ₹45/kg stored per gram becomes ₹0.05, 11% too high. Price per kg or L.
- */
-function priceWarning(cells: Cells): string | null {
-  if (!applies('cost_per_unit', cells) || !/^(g|ml)$/i.test(cells.unit.trim())) return null;
-  const price = parseQty(cells.cost_per_unit);
-  if (price === null || price <= 0) return null;
-  const bigger = cells.unit.trim().toLowerCase() === 'g' ? 'kg' : 'L';
-  return `Per-${cells.unit.trim()} prices round to 2 decimals. Count this in ${bigger} and enter the price per ${bigger}.`;
+/** Beside a price box: "/kg" for a bare price, the normalized rate ("₹145/kg") for a pack price. */
+function priceSuffix(cells: Cells): string {
+  const unit = cells.unit.trim() || 'unit';
+  const pack = parseTyped(cells.cost_per_unit, unit);
+  if (!pack || (pack.quantity === 1 && pack.unit === unit)) return `/${unit}`;
+  const { rate } = showPack(pack);
+  return rate ? `= ${rate.replace(' / ', '/')}` : '';
+}
+
+function priceLabel(cells: Cells): string {
+  const pack = parseTyped(cells.cost_per_unit, cells.unit.trim() || 'unit');
+  return pack ? `${formatPackPrice(pack.price, pack.quantity, pack.unit)}` : cells.cost_per_unit;
 }
 
 function cellError(field: Field, cells: Cells): string | null {
@@ -121,6 +130,7 @@ function cellError(field: Field, cells: Cells): string | null {
   if (field === 'brand' && text.length > 100) return 'Too long';
   if (field === 'pack_unit' && !text && cells.pack_size.trim()) return 'Needs a unit';
   if (field === 'pack_size' && !text && cells.pack_unit.trim()) return 'Needs a size';
+  if (field === 'cost_per_unit') return !text || text === '0' || parseTyped(text, cells.unit.trim()) ? null : 'Like 58, or 58 / 400 g';
   if (!NUMERIC.has(field)) return null;
   if (text === '') return field === 'current_quantity' || field === 'min_threshold' ? 'Required' : null;
   const value = parseQty(text);
@@ -137,6 +147,10 @@ function toUpdate(id: number, original: Cells, row: RowState): BulkItemUpdate | 
     changed = true;
     const text = row.cells[field].trim();
     if (field === 'category_id' || field === 'default_vendor_id') update[field] = text ? Number(text) : null;
+    else if (field === 'cost_per_unit') {
+      const pack = parseTyped(text, row.cells.unit.trim());
+      update.typed_price = pack ? { price: pack.price, pack_quantity: pack.quantity, pack_unit: pack.unit } : null;
+    }
     else if (NUMERIC.has(field)) update[field] = text === '' ? null : parseQty(text);
     else if (field === 'pack_unit' || field === 'brand') update[field] = text || null;
     else update[field] = text;
@@ -234,7 +248,7 @@ export default function InventorySetupGrid({ onDone }: { onDone: () => void }) {
   }, [ordered, search, atZeroOnly]);
 
   const summary = useMemo(() => {
-    let cells = 0, items = 0, retired = 0, errors = 0, smallUnitPrices = 0, conversions = 0;
+    let cells = 0, items = 0, retired = 0, errors = 0, conversions = 0;
     const updates: BulkItemUpdate[] = [];
     rows.forEach((row, id) => {
       const original = originals.get(id);
@@ -244,12 +258,11 @@ export default function InventorySetupGrid({ onDone }: { onDone: () => void }) {
       if (changedCells) items++;
       if (row.retired) retired++;
       if (!row.retired) errors += COLUMNS.filter(({ field }) => cellError(field, row.cells)).length;
-      if (!row.retired && priceWarning(row.cells)) smallUnitPrices++;
       if (!row.retired && applies('unit', row.cells) && convertsUnit(original, row.cells)) conversions++;
       const update = toUpdate(id, original, row);
       if (update) updates.push(update);
     });
-    return { cells, items, retired, errors, smallUnitPrices, conversions, updates };
+    return { cells, items, retired, errors, conversions, updates };
   }, [rows, originals]);
   const dirty = summary.updates.length > 0;
 
@@ -484,14 +497,9 @@ export default function InventorySetupGrid({ onDone }: { onDone: () => void }) {
         {summary.errors > 0 && (
           <span className="bad">{summary.errors} cell{summary.errors === 1 ? '' : 's'} need fixing before Save</span>
         )}
-        {summary.smallUnitPrices > 0 && (
-          <span className="warn">
-            {summary.smallUnitPrices} price{summary.smallUnitPrices === 1 ? ' is' : 's are'} per g or ml; switch those to kg or L
-          </span>
-        )}
         {summary.conversions > 0 && (
           <span>
-            {summary.conversions === 1 ? '1 unit change converts' : `${summary.conversions} unit changes convert`} stock, alert level and price on Save (2000 g becomes 2 kg)
+            {summary.conversions === 1 ? '1 unit change converts' : `${summary.conversions} unit changes convert`} stock and alert level on Save (2000 g becomes 2 kg); prices stay as typed
           </span>
         )}
         {save.isError && <span role="alert" className="bad">Not saved. {describeApiError(save.error)}</span>}
@@ -629,7 +637,6 @@ const GridRow = memo(function GridRow({ id, index, original, row, selected, lock
         const { field } = column;
         const changed = isDirty(field, original, cells);
         const error = !retired && cellError(field, cells);
-        const warning = !retired && field === 'cost_per_unit' && priceWarning(cells);
         const sticky = column.left !== undefined;
         const label = `${cells.name} ${column.label}`;
         const common = {
@@ -637,8 +644,8 @@ const GridRow = memo(function GridRow({ id, index, original, row, selected, lock
           'data-field': field,
           'aria-label': label,
           'aria-invalid': error ? true : undefined,
-          title: error || warning || undefined,
-          className: `${warning && !error ? 'su-warn' : ''}${column.numeric ? ' num' : ''}`.trim() || undefined,
+          title: error || undefined,
+          className: column.numeric ? 'num' : undefined,
           onKeyDown: (event: React.KeyboardEvent) => event.key === 'Escape' && onCell(id, field, original[field]),
         };
 
@@ -649,7 +656,7 @@ const GridRow = memo(function GridRow({ id, index, original, row, selected, lock
           const text = field === 'category_id' ? categoryName(cells[field])
             : field === 'default_vendor_id' ? vendorName(cells[field])
             : field === 'count_mode' ? MODE_LABEL[cells[field]]
-            : field === 'cost_per_unit' && cells[field] !== '' ? `${cells[field]} /${cells.unit.trim() || 'unit'}`
+            : field === 'cost_per_unit' && cells[field] !== '' ? priceLabel(cells)
             : column.numeric && cells[field] !== '' ? formatQty(cells[field]) : cells[field];
           // Focusable so a paste can start here; locked columns are skipped, not written.
           content = <span data-row={index} data-field={field} tabIndex={-1} className={`ro${column.numeric ? ' num' : ''}`}>{text}</span>;
@@ -690,12 +697,12 @@ const GridRow = memo(function GridRow({ id, index, original, row, selected, lock
               onChange={e => onCell(id, field, e.target.value)}
             />
           );
-          // The price is per the item's own unit; say which, beside every price.
+          // A bare price is per the item's own unit, so say which; a pack price shows its rate.
           if (field === 'cost_per_unit') {
             content = (
               <div className="withunit">
                 {content}
-                <span className={`unit${warning ? ' warn' : ''}`}>/{cells.unit.trim() || 'unit'}</span>
+                <span className="unit rate">{priceSuffix(cells)}</span>
               </div>
             );
           }

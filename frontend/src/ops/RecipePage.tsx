@@ -7,7 +7,7 @@ import { useUpdateMenuItem } from '../hooks/useMenu';
 import { costingKeys } from '../hooks/useCosting';
 import { toast } from '../utils/toast';
 import { describeApiError } from '../utils/apiError';
-import { baseUnitOf, describeSource, isMeasure, parseQuantity, percent, perUnitCost, rupees, sameFamily, unitOptions } from '../utils/costing';
+import { baseUnitOf, describeGap, describeSource, isMeasure, parseQuantity, percent, perUnitCost, rupees, sameFamily, unitOptions } from '../utils/costing';
 import type { CostBreakdown, DishCostingIn, IngredientLine, OverheadKind, OverheadMode, OverheadOverride } from '../types/costing';
 import type { InventoryItem } from '../types/inventory';
 import {
@@ -16,7 +16,9 @@ import {
 import OpsConfirm from './OpsConfirm';
 import PriceHistory from './PriceHistory';
 import type { OverviewRow, Recipe } from './api';
-import { formatPackPrice, parsePackPrice, usesPackForm } from './packPrice';
+import { useAuth } from '../hooks/useAuth';
+import { editText, itemPrice, parseTyped, showPack, type ShownPrice } from './packPrice';
+import { MrpCell, PriceText } from './PriceText';
 
 const OVERHEADS: { kind: OverheadKind; label: string }[] = [
   { kind: 'packaging', label: 'Packaging' },
@@ -40,13 +42,19 @@ function parseAmount(text: string): number | null {
   return /^\d*\.?\d+$/.test(cleaned) ? Number(cleaned) : null;
 }
 
-/** The item's price the way the owners write it: "₹99 / 10 g", or "₹40 / kg". */
-function priceText(item: InventoryItem | undefined, line: IngredientLine | undefined): string | null {
-  if (line?.price_source === 'recipe') return line.price_missing ? null : formatPackPrice(Number(line.unit_price), 1, line.stock_unit);
-  if (!item || item.current_price == null) return null;
-  return usesPackForm(item) && item.pack_unit
-    ? formatPackPrice(Number(item.current_price), Number(item.pack_size), item.pack_unit)
-    : formatPackPrice(Number(item.current_price), 1, item.unit);
+/** The item's price the way the owners write it ("₹58 / 400 g"), with its rate ("₹145 / kg"). */
+function priceText(item: InventoryItem | undefined, line: IngredientLine | undefined): ShownPrice | null {
+  if (line?.price_source === 'recipe') {
+    return line.price_missing ? null : showPack({ price: Number(line.exact_unit_price ?? line.unit_price), quantity: 1, unit: line.stock_unit });
+  }
+  return item ? itemPrice(item) : null;
+}
+
+/** "−₹3.50 (10.8%)": what was saved against MRP. */
+function discountText(atMrp: number, actual: number): string {
+  const saved = atMrp - actual;
+  const share = atMrp > 0 ? ` (${((saved / atMrp) * 100).toFixed(1)}%)` : '';
+  return `${saved >= 0 ? '−' : '+'}${rupees(Math.abs(saved))}${share}`;
 }
 
 export default function RecipePage({ kind }: { kind: 'dish' | 'made' }) {
@@ -98,6 +106,7 @@ interface EditorProps {
 
 function Editor({ kind, subjectId, name, recipe, sellingPrice, items, overviewRows, defaults }: EditorProps) {
   const isMade = kind === 'made';
+  const { isOwner } = useAuth();
   const byId = useMemo(() => new Map(items.map(i => [i.id, i])), [items]);
   const madeIds = useMemo(() => new Set(overviewRows.filter(r => r.kind === 'made').map(r => r.inventory_item_id)), [overviewRows]);
   const ownItem = byId.get(subjectId);
@@ -279,7 +288,8 @@ function Editor({ kind, subjectId, name, recipe, sellingPrice, items, overviewRo
   const price = isMade ? null : typedPrice !== null && typedPrice > 0 ? typedPrice : breakdown?.selling_price == null ? null : Number(breakdown.selling_price);
   const perUnit = breakdown ? Number(breakdown.cost_per_unit) : 0;
   // A made item's cost is per g or ml; it reads per kg or L.
-  const shown = isMade && breakdown ? perUnitCost(perUnit, unitLabel) : null;
+  // From the batch total, not the per-g cost already rounded to the paisa (₹0.15/g would read ₹150/kg).
+  const shown = isMade && breakdown ? perUnitCost(Number(breakdown.raw_material_cost) / Number(breakdown.yield_units), unitLabel) : null;
   const costLabel = isMade ? `Cost per ${shown?.unit ?? unitLabel}` : 'Cost per portion';
   const costText = !breakdown ? '—' : shown ? `${lower ? '≥ ' : ''}${rupees(shown.cost)}` : money(breakdown.cost_per_unit);
   const margin = price && Number(breakdown?.raw_material_cost ?? 0) > 0 ? ((price - perUnit) / price) * 100 : null;
@@ -349,7 +359,8 @@ function Editor({ kind, subjectId, name, recipe, sellingPrice, items, overviewRo
           <thead>
             <tr>
               <th>Ingredient</th><th className="grow">Brand</th><th className="n">Amount used</th><th className="n">Price per pack</th>
-              <th className="n">Cost in recipe</th><th className="n">% of food cost</th><th className="x"><span className="sr-only">Remove</span></th>
+              <th className="n">MRP</th><th className="n">Cost in recipe</th><th className="n">At MRP</th><th className="n">% of food cost</th>
+              <th className="x"><span className="sr-only">Remove</span></th>
             </tr>
           </thead>
           <tbody>
@@ -408,7 +419,7 @@ function Editor({ kind, subjectId, name, recipe, sellingPrice, items, overviewRo
                   <td className="n">
                     {presence ? '—' : (
                       <PriceCell
-                        key={text ?? 'none'}
+                        key={item ? editText(item.typed_price, item.unit) || (text?.typed ?? 'none') : 'none'}
                         item={item}
                         text={text}
                         editable={!!item && !lineIsMade && source !== 'purchase'}
@@ -419,7 +430,17 @@ function Editor({ kind, subjectId, name, recipe, sellingPrice, items, overviewRo
                     )}
                   </td>
                   <td className="n">
-                    {presence ? '—' : !bl ? (ok ? '…' : '') : bl.price_missing || bl.reason ? <span className="gap">no price yet</span> : rupees(bl.line_cost)}
+                    {presence || lineIsMade || !item ? '—' : <MrpCell key={`${item.id}:${editText(item.mrp, item.unit)}`} item={item} editable={isOwner} />}
+                  </td>
+                  <td className="n">
+                    {presence ? '—' : !bl ? (ok ? '…' : '')
+                      : bl.reason === 'needs_pack_size' ? <span className="gap" title={describeGap(bl.reason, bl).fix}>set pack size</span>
+                      : bl.price_missing || bl.reason ? <span className="gap">no price yet</span> : rupees(bl.line_cost)}
+                  </td>
+                  <td className="n">
+                    {presence || !bl || bl.reason ? '' : bl.mrp_cost == null ? <span className="muted">no MRP</span> : (
+                      <>{rupees(bl.mrp_cost)}<span className="src">{discountText(Number(bl.mrp_cost), Number(bl.line_cost))}</span></>
+                    )}
                   </td>
                   <td className="n">{bl?.share_percent != null ? `${Number(bl.share_percent).toFixed(1)}%` : ''}</td>
                   <td className="x">
@@ -429,22 +450,37 @@ function Editor({ kind, subjectId, name, recipe, sellingPrice, items, overviewRo
               );
             })}
             <tr>
-              <td colSpan={7}>
+              <td colSpan={9}>
                 <Picker items={pickable} madeIds={madeIds} inputRef={pickerRef} onPick={item => { setPickNote(null); addLine(item); }} onAddNew={addNew} note={pickNote} />
               </td>
             </tr>
 
             <tr className="tot">
-              <td colSpan={4}>Raw material (batch of {breakdown ? Number(breakdown.yield_units).toLocaleString('en-IN') : '…'}){lower && ' — some prices missing'}</td>
+              <td colSpan={5}>Raw material (batch of {breakdown ? Number(breakdown.yield_units).toLocaleString('en-IN') : '…'}){lower && ' — some prices missing'}</td>
               <td className="n">{breakdown ? money(breakdown.raw_material_cost) : '—'}</td>
+              <td />
               <td className="n">{breakdown && Number(breakdown.raw_material_cost) > 0 ? '100%' : ''}</td>
               <td />
             </tr>
+            {breakdown?.mrp_cost != null && breakdown.mrp_actual_cost != null && (() => {
+              const atMrp = Number(breakdown.mrp_cost), actual = Number(breakdown.mrp_actual_cost), units = Number(breakdown.yield_units);
+              return (
+                <tr className="tot">
+                  <td colSpan={5}>
+                    Against MRP (lines with an MRP): actual {rupees(actual)} vs {rupees(atMrp)} at MRP
+                    <span className="src">Per {unitLabel || 'unit'}: actual {rupees(actual / units)} vs {rupees(atMrp / units)} at MRP, {discountText(atMrp / units, actual / units)}</span>
+                  </td>
+                  <td className="n">{rupees(actual)}</td>
+                  <td className="n">{rupees(atMrp)}<span className="src">{discountText(atMrp, actual)}</span></td>
+                  <td colSpan={2} />
+                </tr>
+              );
+            })()}
             {isMade && (
               <tr className="tot">
-                <td colSpan={4}>{costLabel}</td>
+                <td colSpan={5}>{costLabel}</td>
                 <td className="n">{costText}</td>
-                <td colSpan={2} />
+                <td colSpan={3} />
               </tr>
             )}
           </tbody>
@@ -553,29 +589,30 @@ function Editor({ kind, subjectId, name, recipe, sellingPrice, items, overviewRo
   );
 }
 
-/** Price per pack: plain when a purchase set it, typed ("₹99 / 10 g") when it didn't. */
+/** Price per pack: as billed when a purchase set it, as typed ("₹99 / 10 g") when it didn't; its rate beside. */
 function PriceCell({ item, text, editable, note, serverError, onCommit }: {
   item?: InventoryItem;
-  text: string | null;
+  text: ShownPrice | null;
   editable: boolean;
   note: string | null;
   serverError?: string | null;
   onCommit: (pack: { price: number; quantity: number; unit: string }) => void;
 }) {
-  const [value, setValue] = useState(text ?? '');
+  const saved = item?.typed_price ? editText(item.typed_price, item.unit) : text?.typed ?? '';
+  const [value, setValue] = useState(saved);
   const [error, setError] = useState(false);
   if (!editable) {
     return (
       <>
-        {text ?? <span className="gap">no price yet</span>}
+        <PriceText shown={text} empty={<span className="gap">no price yet</span>} />
         {note && <span className="src">{note}</span>}
       </>
     );
   }
   const commit = () => {
     const typed = value.trim();
-    if (typed === '' || typed === text) { setError(false); return; }
-    const pack = parsePackPrice(typed);
+    if (typed === '' || typed === saved) { setError(false); return; }
+    const pack = item ? parseTyped(typed, item.unit) : null;
     setError(!pack);
     if (pack) onCommit(pack);
   };
@@ -591,7 +628,8 @@ function PriceCell({ item, text, editable, note, serverError, onCommit }: {
         onBlur={commit}
         onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }}
       />
-      {error ? <span className="err">Type it like ₹99 / 10 g</span> : serverError ? <span className="err" role="alert">{serverError}</span> : note && <span className="src">{note}</span>}
+      {error ? <span className="err">Type it like ₹99 / 10 g</span> : serverError ? <span className="err" role="alert">{serverError}</span>
+        : <>{text?.rate && <span className="src">{text.rate}</span>}{note && <span className="src">{note}</span>}</>}
     </>
   );
 }

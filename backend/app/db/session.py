@@ -62,6 +62,12 @@ _INVENTORY_ADDED_COLUMNS = {
         # vendors is created by create_all() before this runs.
         "default_vendor_id": "INTEGER REFERENCES vendors(id)",
         "brand": "VARCHAR(100)",
+        "price_amount": "NUMERIC(12, 4)",
+        "price_qty": "NUMERIC(12, 4)",
+        "price_unit": "VARCHAR(20)",
+        "mrp_amount": "NUMERIC(12, 4)",
+        "mrp_qty": "NUMERIC(12, 4)",
+        "mrp_unit": "VARCHAR(20)",
     },
     "inventory_transactions": {
         "total_amount": "NUMERIC(10, 2)",

@@ -243,7 +243,61 @@ def _item_dict(item: InventoryItem, price: pricing.ResolvedPrice, schema=invento
     item_dict['has_recipe'] = item.recipe is not None
     item_dict['last_counted'] = last_counted
     item_dict.update(price.as_dict())
+    item_dict['typed_price'] = _pack_out(item.price_amount, item.price_qty, item.price_unit)
+    item_dict['mrp'] = _pack_out(item.mrp_amount, item.mrp_qty, item.mrp_unit)
+    item_dict['mrp_rate'] = item.mrp_per_unit()
     return item_dict
+
+def _pack_out(amount, quantity, unit) -> Optional[dict]:
+    return None if amount is None else {"price": amount, "pack_quantity": quantity, "pack_unit": unit}
+
+def _set_pack(item: InventoryItem, pack: Optional[inventory_schemas.PackPriceIn], kind: str) -> bool:
+    """Store a typed price or MRP ("₹58 / 400 g") as typed, or clear it (pack None).
+
+    A packet priced by weight gets that weight as its pack size, if it has
+    none, so its price per packet can be worked out. Returns True when it did.
+    """
+    if pack is None:
+        if kind == "price":
+            item.price_amount = item.price_qty = item.price_unit = item.cost_per_unit = None
+        else:
+            item.mrp_amount = item.mrp_qty = item.mrp_unit = None
+        return False
+    label = "price" if kind == "price" else "MRP"
+    if item.is_presence:
+        raise HTTPException(status_code=400, detail=f"A yes/no item has no {label}")
+    unit = pack.pack_unit.strip()
+    filled = False
+    # The item's own unit always works, even one the converter doesn't know ("₹40 / pkt").
+    if unit.lower() != (item.unit or "").strip().lower():
+        try:
+            normalize(unit)
+        except IncompatibleUnitError:
+            raise HTTPException(status_code=400, detail=f"Unknown unit: {pack.pack_unit}")
+        if not compatible(item.unit, unit):
+            if is_measure(item.unit) and is_measure(unit):
+                raise HTTPException(status_code=400, detail=f"{item.name} is counted in {item.unit}; give the {label} in {'ml or L' if family(item.unit) == 'volume' else 'g or kg'}")
+            if not item.pack_size:
+                item.pack_size, item.pack_unit, filled = pack.pack_quantity, unit, True
+            elif not compatible(unit, item.pack_unit or ""):
+                raise HTTPException(status_code=400, detail=f"{item.name}: one {item.unit} is {item.pack_size:f} {item.pack_unit}; give the {label} in {item.pack_unit}")
+    if kind == "price":
+        item.price_amount, item.price_qty, item.price_unit = pack.price, pack.pack_quantity, unit
+    else:
+        item.mrp_amount, item.mrp_qty, item.mrp_unit = pack.price, pack.pack_quantity, unit
+    return filled
+
+_PACK_FIELDS = ("typed_price", "mrp")
+
+def _apply_packs(item: InventoryItem, changes: dict, sent) -> bool:
+    """Apply the typed price and MRP from a PATCH/grid row; True if costing may have moved."""
+    moved = False
+    for key in _PACK_FIELDS:
+        if key in changes:
+            changes.pop(key)
+            filled = _set_pack(item, getattr(sent, key), "price" if key == "typed_price" else "mrp")
+            moved = moved or filled or key == "typed_price"
+    return moved
 
 def _check_vendors(db: Session, vendor_ids: set) -> None:
     """A default vendor must exist: SQLite doesn't enforce the foreign key."""
@@ -255,7 +309,6 @@ def _check_vendors(db: Session, vendor_ids: set) -> None:
 # Columns that can't hold NULL; sending null for one is a client error, not a 500.
 _REQUIRED_ITEM_FIELDS = ("name", "unit", "min_threshold", "count_mode", "is_active")
 _CENT = Decimal("0.01")
-_PRICE_PLACES = Decimal("0.0001")
 # Item fields that can move what a dish costs.
 _PRICE_KEYS = {"cost_per_unit", "unit", "pack_size", "pack_unit", "is_active", "is_presence"}
 
@@ -299,9 +352,8 @@ def _convert_to_unit(item: InventoryItem, new_unit: str, sent: dict, stock_sent:
         item.current_quantity = _to_cents(convert(item.current_quantity, old_unit, new_unit))
     if "min_threshold" not in sent:
         item.min_threshold = _to_cents(convert(item.min_threshold, old_unit, new_unit))
-    if "cost_per_unit" not in sent and item.cost_per_unit is not None:
-        # A price is per unit, so it scales the other way.
-        item.cost_per_unit = _to_cents(convert(item.cost_per_unit, new_unit, old_unit))
+    # The price needs nothing here: it is kept as typed, and the model works out
+    # the per-unit cache again for the new unit (no rounding to paise).
 
 @router.patch("/items", response_model=dict)
 def bulk_update_items(
@@ -328,6 +380,7 @@ def bulk_update_items(
     _check_vendors(db, {row.default_vendor_id for row in payload.items})
 
     adjusted = 0
+    moved_ids = set()
     for row in payload.items:
         item = items[row.id]
         changes = row.model_dump(exclude_unset=True, exclude={"id", "current_quantity"})
@@ -339,8 +392,11 @@ def bulk_update_items(
         # Taken before count_mode is set: flipping to yes/no clamps the stock
         # (3 bottles -> 1), and that change belongs in the stock log.
         before = item.current_quantity
+        packs = {key: changes.pop(key) for key in _PACK_FIELDS if key in changes}
         for key, value in changes.items():
             setattr(item, key, value)
+        if _apply_packs(item, packs, row):
+            moved_ids.add(item.id)
         _apply_presence_rules(item)
         item.needs_setup = False  # the owner has now looked at it
         if row.current_quantity is not None:
@@ -349,7 +405,7 @@ def bulk_update_items(
             adjusted += 1
 
     db.commit()
-    moved = [items[row.id] for row in payload.items if _PRICE_KEYS & row.model_dump(exclude_unset=True).keys()]
+    moved = [items[row.id] for row in payload.items if row.id in moved_ids or _PRICE_KEYS & row.model_dump(exclude_unset=True).keys()]
     if moved:
         _typed_price_moved(db, current_user, *moved, why="setup grid")
     return {"updated": len(items), "adjusted": adjusted}
@@ -417,14 +473,16 @@ def update_item(
         raise HTTPException(status_code=422, detail=f"{', '.join(blank)} can't be empty")
     _check_vendors(db, {update_data.get("default_vendor_id")})
     before = item.current_quantity
+    packs = {key: update_data.pop(key) for key in _PACK_FIELDS if key in update_data}
     for key, value in update_data.items():
         setattr(item, key, value)
+    packs_moved = _apply_packs(item, packs, item_update)
     _apply_presence_rules(item)
     _log_setup_adjustment(db, item, before, "Item edited", current_user.username)
 
     db.commit()
     db.refresh(item)
-    if _PRICE_KEYS & update_data.keys():
+    if packs_moved or _PRICE_KEYS & update_data.keys():
         _typed_price_moved(db, current_user, item)
     return _item_dict(item, pricing.resolve_one(db, item))
 
@@ -439,23 +497,7 @@ def set_pack_price(
     item = db.query(InventoryItem).filter(InventoryItem.id == item_id).first()
     if not item:
         raise HTTPException(status_code=404, detail="Item not found")
-    if item.is_presence:
-        raise HTTPException(status_code=400, detail="A yes/no item has no price")
-    try:
-        normalize(data.pack_unit)
-    except IncompatibleUnitError:
-        raise HTTPException(status_code=400, detail=f"Unknown unit: {data.pack_unit}")
-    if compatible(item.unit, data.pack_unit):
-        # kg priced by a 500 g pack: the price is per the item's own unit, kept to the 4 places the column holds.
-        per_unit = (data.price / convert(data.pack_quantity, data.pack_unit, item.unit)).quantize(_PRICE_PLACES, rounding=ROUND_HALF_UP)
-        # A real price never rounds to 0, which would read as free.
-        item.cost_per_unit = max(per_unit, _PRICE_PLACES)
-        item.pack_size = item.pack_unit = None
-    elif is_measure(item.unit) and is_measure(data.pack_unit):
-        raise HTTPException(status_code=400, detail=f"{item.name} is counted in {item.unit}; give the pack in {'ml or L' if family(item.unit) == 'volume' else 'g or kg'}, or change its unit first")
-    else:
-        # A packet priced by its weight: one packet costs the price, and the pack size bridges the units.
-        item.pack_size, item.pack_unit, item.cost_per_unit = data.pack_quantity, data.pack_unit, data.price
+    _set_pack(item, data, "price")
     db.commit()
     db.refresh(item)
     _typed_price_moved(db, current_user, item, why="pack price")

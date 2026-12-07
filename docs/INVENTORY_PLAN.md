@@ -215,7 +215,7 @@ Each session updates only its own bullet's **Status:** line below.
 The Lily pieces don't filter or switch on it; Mary's Kitchen adds the token claim, a
 `current_branch` dependency and the filters, and adds `branch` to existing tables.
 
-1. **MRP and prices as typed.** Status: not started.
+1. **MRP and prices as typed.** Status: built, PR #84 to `pre-release` (https://github.com/angelxlakra/lily-cafe-pos/pull/84).
    - Typed prices and MRP are stored as the owner types them ("₹58 / 400 g": amount, pack qty,
      pack unit). Costing works from that at full precision; nothing rounds per gram. The 2-decimal
      per-g warning (orange outline in `InventorySetupGrid`) goes away and no item changes unit.
@@ -527,6 +527,37 @@ many items are low. Quantities are suggestions back to twice the alert level, ro
 units or hundreds of g/ml, and editable; a line can be left out; yes/no items go by name alone.
 The owner can add or change a vendor's phone on the same screen (`PATCH /vendors/{id}`).
 Copy-paste only: nothing is sent automatically.
+
+**MRP and prices as typed (2026-12-07, December batch item 1).**
+- **Stored as typed.** `inventory_items` gains `price_amount/qty/unit` and `mrp_amount/qty/unit`
+  ("₹58 / 400 g" is 58, 400, g). Costing reads the typed price at full precision (₹99 / 7 g ×
+  700 g costs ₹9,900.00, not ₹9,900.03); an approved purchase is read unrounded too.
+  `cost_per_unit` stays, as a 4-place cache for the SQL that multiplies by it.
+- **One writer.** A model hook keeps the two in step: a bare `cost_per_unit` write (grid number,
+  reprice, create) becomes "₹v / item unit"; a unit change keeps the typed form and works the
+  cache out again. The old g -> kg conversion rounded prices to paise; that is gone, as is the
+  grid's orange per-g warning. A bare price on a pcs -> kg change still carries over as before.
+- **API.** `PATCH /inventory/items/{id}` and the grid's bulk PATCH take `typed_price` and `mrp`
+  ({price, pack_quantity, pack_unit}, null clears); owner-only like every item write. Items
+  return `typed_price`, `mrp`, `mrp_rate` and, for a purchase price, `price_bill` (total,
+  quantity, unit, packs). `POST /items/{id}/pack-price` stores the typed form and no longer clears
+  or overwrites a pack size; it fills an empty one for a packet priced by weight.
+- **MRP never costs.** Each costed line carries `mrp_cost`; the breakdown carries `mrp_cost` and
+  `mrp_actual_cost` over the lines with an MRP. An MRP edit writes no price-history row; a typed
+  price re-entered in another form at the same rate (₹58/400 g → ₹145/kg) writes none either.
+- **Screens.** Setup grid, Inventory page and recipe page show the price as typed (a purchase as
+  billed: "₹480 / 4 kg · 2 packs") with the rate under it (₹145 / kg, ₹60 / L, ₹12 / pc). MRP is
+  a column on the Inventory and recipe pages, typed by the owner, read-only for others. The recipe
+  page shows each line at MRP with the discount (₹ and %), and a total row per batch and per
+  portion; lines without one read "no MRP". A g line on a packet with no pack size reads "set
+  pack size" (the backend already refused to cost it). Made items have no MRP.
+- **Checked in the browser** on a fresh seeded DB: the cookie with butter at ₹58 / 400 g costs ₹14.50
+  for 100 g before and after butter moves g -> kg; MRPs of ₹65 / 400 g and ₹250 / 400 g show
+  −₹1.75 (10.8%) and −₹7.50 (12.0%), −₹2.31 a portion (11.7%) over both.
+- **On a phone** the Inventory page gives MRP its own labelled line (owner: a box; others: shown
+  when set). Price stays in the row's subtitle, as before.
+- **Deploy step:** run `price_history.record(db, "baseline", "system", "full-precision prices")`
+  once after deploying, so purchase prices read unrounded don't write rows on the next change.
 
 ## Session prompts
 

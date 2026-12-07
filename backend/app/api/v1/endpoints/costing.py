@@ -90,7 +90,7 @@ def _build_ingredient_inputs(ingredients: list[DishCostingIngredient], price_ove
                 ),
                 is_active=item.is_active,
                 pack_size=item.pack_size, pack_unit=item.pack_unit, is_presence=item.is_presence,
-                price_source=source, price_as_of=price_as_of,
+                price_source=source, price_as_of=price_as_of, mrp_per_unit=item.mrp_per_unit(),
         ))
     return inputs
 
@@ -122,7 +122,7 @@ def _breakdown_to_schema(breakdown: costing_utils.CostBreakdown) -> costing_sche
             costing_schemas.IngredientLineOut(
                 inventory_item_id=line.item_id, name=line.name, quantity=line.quantity, unit=line.unit, stock_unit=line.stock_unit, unit_price=line.unit_price, line_cost=line.line_cost, share_percent=line.share_percent, price_missing=line.price_missing, is_active=line.is_active, unit_error=line.unit_error, needs_pack_size=line.needs_pack_size,
                 price_source=line.price_source, price_as_of=line.price_as_of, reason=line.reason,
-                is_presence=line.is_presence,
+                is_presence=line.is_presence, exact_unit_price=line.exact_unit_price, mrp_cost=line.mrp_cost,
                 ) for line in breakdown.ingredients],
         overheads=[costing_schemas.OverheadLineOut(
             kind=line.kind, mode=line.mode, value=line.value, amount=line.amount, percent=line.percent, inherited=line.inherited
@@ -133,6 +133,8 @@ def _breakdown_to_schema(breakdown: costing_utils.CostBreakdown) -> costing_sche
         yield_units=breakdown.yield_units,
         raw_cost_per_unit=breakdown.raw_cost_per_unit,
         cost_per_unit=breakdown.cost_per_unit,
+        mrp_cost=breakdown.mrp_cost,
+        mrp_actual_cost=breakdown.mrp_actual_cost,
          selling_price=breakdown.selling_price,
         margin_amount=breakdown.margin_amount,
         margin_percent=breakdown.margin_percent,
