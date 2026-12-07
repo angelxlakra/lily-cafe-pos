@@ -1,0 +1,106 @@
+// Staff, attendance marking, advances and payslips (backend: /staff).
+
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import apiClient from '../api/client';
+
+export type Status = 'present' | 'half' | 'absent' | 'leave' | 'off';
+
+export const STATUS_WORDS: Record<Status, string> = {
+  present: 'Present', half: 'Half day', absent: 'Absent', leave: 'Leave', off: 'Off',
+};
+
+export interface Staff {
+  id: number;
+  name: string;
+  phone: string | null;
+  monthly_salary: string;
+  overtime_rate: string;
+  joined_on: string;
+  is_active: boolean;
+}
+export type StaffIn = Omit<Staff, 'id'>;
+
+/** Weekdays are stored Monday = 0 … Sunday = 6. */
+export const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+export interface StaffSettings {
+  weekly_offs: number[];
+  weekly_off_paid: boolean;
+  paid_leaves_per_month: string;
+  carry_over: boolean;
+}
+
+export interface MarkRow {
+  staff_id: number;
+  name: string;
+  status: Status | null;
+  overtime_hours: string;
+  locked: boolean;
+}
+export interface MarkDay { day: string; weekly_off: boolean; rows: MarkRow[] }
+
+export interface Payslip {
+  staff_id: number;
+  name: string;
+  month: string;
+  paid_on: string | null;
+  paid_by: string | null;
+  joined_on: string;
+  days_in_month: number;
+  salary: string;
+  day_rate: string;
+  counts: Record<'present' | 'half' | 'absent' | 'leave_paid' | 'leave_unpaid' | 'off_paid' | 'off_unpaid' | 'unmarked', string>;
+  paid_days: string;
+  leave_allowance: string;
+  leave_used: string;
+  leave_carry_out: string;
+  gross: string;
+  overtime_hours: string;
+  overtime_rate: string;
+  overtime: string;
+  repayment: string;
+  net: number;
+  advance_before: string;
+  advance_after: string;
+}
+
+export interface Advance { id: number; day: string; amount: string; note: string | null; recorded_by: string }
+export interface Advances { advances: Advance[]; balance: string }
+
+const keys = {
+  staff: ['staff'] as const,
+  settings: ['staff', 'settings'] as const,
+  day: (day: string) => ['staff', 'attendance', day] as const,
+  pay: (month: string) => ['staff', 'pay', month] as const,
+  advances: (id: number) => ['staff', 'advances', id] as const,
+};
+
+const get = async <T,>(url: string, params?: object) => (await apiClient.get<T>(url, { params })).data;
+
+export const useStaff = () => useQuery({ queryKey: keys.staff, queryFn: () => get<Staff[]>('/staff') });
+export const useStaffSettings = () => useQuery({ queryKey: keys.settings, queryFn: () => get<StaffSettings>('/staff/settings') });
+export const useMarkDay = (day: string) => useQuery({ queryKey: keys.day(day), queryFn: () => get<MarkDay>('/staff/attendance', { day }) });
+export const usePay = (month: string) => useQuery({ queryKey: keys.pay(month), queryFn: () => get<Payslip[]>('/staff/pay', { month }) });
+export const useAdvances = (id: number) => useQuery({ queryKey: keys.advances(id), queryFn: () => get<Advances>(`/staff/${id}/advances`) });
+
+/** Every staff change can move pay figures, so refresh everything under /staff. */
+function useStaffMutation<A, R>(fn: (args: A) => Promise<R>) {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: fn, onSuccess: () => qc.invalidateQueries({ queryKey: ['staff'] }) });
+}
+
+export const useSaveStaff = () => useStaffMutation(({ id, ...data }: Partial<StaffIn> & { id?: number }) =>
+  id ? apiClient.patch(`/staff/${id}`, data) : apiClient.post('/staff', data));
+export const useSaveSettings = () => useStaffMutation((data: StaffSettings) => apiClient.put('/staff/settings', data));
+export const useSaveDay = () => useStaffMutation((data: { day: string; rows: { staff_id: number; status: Status | null; overtime_hours: string }[] }) =>
+  apiClient.put<MarkDay>('/staff/attendance', data).then(r => r.data));
+export const useSetRepayment = () => useStaffMutation(({ id, month, repayment }: { id: number; month: string; repayment: string }) =>
+  apiClient.put(`/staff/${id}/payslip`, { repayment }, { params: { month } }));
+export const useMarkPaid = () => useStaffMutation(({ id, month, paid_on }: { id: number; month: string; paid_on: string | null }) =>
+  paid_on
+    ? apiClient.post(`/staff/${id}/payslip/paid`, { paid_on }, { params: { month } })
+    : apiClient.delete(`/staff/${id}/payslip/paid`, { params: { month } }));
+export const useAddAdvance = () => useStaffMutation(({ id, ...data }: { id: number; day: string; amount: string; note: string }) =>
+  apiClient.post(`/staff/${id}/advances`, data));
+export const useDeleteAdvance = () => useStaffMutation(({ id, advanceId }: { id: number; advanceId: number }) =>
+  apiClient.delete(`/staff/${id}/advances/${advanceId}`));

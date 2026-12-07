@@ -58,3 +58,6 @@ __all__ = [
     "OAuthAuthorizationCode",
     "OAuthGrantToken",
 ]
+from app.models.attendance_models import (  # noqa
+    Attendance, AttendanceSettings, Payslip, Staff, StaffAdvance,
+)

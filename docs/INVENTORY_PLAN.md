@@ -243,7 +243,7 @@ The Lily pieces don't filter or switch on it; Mary's Kitchen adds the token clai
    - Each vendor has its own order message template with placeholders (`{vendor}`, `{date}`,
      `{items}`); `{items}` is one line per item in one shared format ("Onion – 5 kg"). Copied to
      the clipboard as today.
-5. **Attendance and salary.** Status: not started.
+5. **Attendance and salary.** Status: built, PR to `pre-release` (see "What shipped").
    - Staff (people, not logins): name, phone, monthly salary, overtime ₹/hour, joining date, branch.
    - Settings per branch: weekly off days, whether weekly offs are paid, paid leaves per month,
      carry-over.
@@ -425,6 +425,27 @@ Shipped already: the typed-input count row (`6b8cbf6`), the setup grid (1), yes/
 the nightly count (2): the Out / Have it row, the model-level clamp, review sheet and stock log;
 the purchase sheet (3), pack size in costing (4), the dish costing screen (5), and vendors with
 the order messages (7).
+
+**Attendance and salary (2026-12-07)**, December batch item 5, on `claude/attendance-salary-4f2fbe`.
+- **Pages:** Attendance (`/admin/ops/attendance`, any login): one row per staff for a day, one
+  worded status toggle (Present / Half day / Absent / Leave / Off) plus overtime hours, saved with
+  one Save. Staff and Pay (`/admin/ops/staff`, `/admin/ops/pay`, owner only): staff with salary,
+  ₹/hour overtime and joining date; the branch's rules (weekly off days, paid or not, paid
+  leaves a month, carry-over); each month's payslips with the maths written out, advances and
+  the paid mark. The API enforces it: admin can mark days but never sees pay.
+- **Tables:** `staff`, `attendance_settings` (one row per branch), `attendance` (unique per staff
+  and day), `staff_advances`, `payslips`. Each has `branch`.
+- **Pay:** worked out by `app/utils/payroll.py`. Day rate = salary ÷ days in the month, never
+  rounded; only the net is rounded, to the rupee. Days before joining don't count.
+  - **Unmarked days:** an unmarked weekly-off weekday counts as Off. Any other unmarked day pays
+    nothing and shows as "not marked" (no default-present).
+  - **Leave:** paid while the allowance lasts, in date order. Carry-over starts from the first
+    month with any mark, so time from before the app tracked attendance earns no banked leave.
+  - **Advances:** balance = advances − repayments typed on payslips. A repayment can't exceed it.
+  - **Marked paid:** the month's figures are stored on the payslip and frozen. That month's days
+    and repayment can't change until the owner unmarks it.
+- **Check:** `tests/test_attendance_pay.py` holds a hand-worked October with half days, unpaid
+  leave, overtime and a repayment (net ₹12,868), and the same month through the API.
 
 **Inventory in one place (2026-11-03).** The old Inventory page is gone; everything it did now
 lives under `/admin/ops`.

@@ -514,3 +514,46 @@
 .r-hist-recipe summary { cursor: pointer; }
 .r-hist-recipe ul { margin: 4px 0 0; padding-left: 18px; }
 .r-note-input { flex: 1 1 220px; min-width: 0; max-width: 360px; }
+
+/* Attendance and pay */
+.ops .seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--ops-rule); border-radius: 6px; overflow: hidden; }
+.ops .seg button {
+  min-height: 44px; padding: 0 12px; border: 0; background: var(--ops-typed); color: var(--ops-fg);
+  font: inherit; font-size: 15px; cursor: pointer;
+}
+.ops .seg button + button { border-left: 1px solid var(--ops-rule); }
+.ops .seg button[aria-pressed="true"] { background: var(--ops-strong); color: var(--ops-bg); font-weight: 600; }
+.ops .seg button:disabled { cursor: default; opacity: 0.55; }
+.att { padding-bottom: 88px; }
+.att-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--ops-rule); }
+.att-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 0; border-bottom: 1px solid var(--ops-rule); }
+.att-name { flex: 1 1 180px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.att-ot { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ops-muted); }
+.att-ot input { width: 80px; text-align: right; min-height: 44px; color: var(--ops-fg); }
+.att-save {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; align-items: center; justify-content: flex-end;
+  gap: 12px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--ops-bar); border-top: 1px solid var(--ops-rule);
+}
+.att-save .btn { min-width: 120px; }
+.att-card { margin: 16px 0; padding: 14px 16px; border: 1px solid var(--ops-rule); border-radius: 8px; background: var(--ops-bar); max-width: 760px; }
+.att-card h2 { font-size: 17px; font-weight: 700; margin: 0 0 10px; }
+.att-card h3 { font-size: 15px; margin: 16px 0 8px; }
+.ops-form.att-card { max-width: 420px; }
+.att-rules { display: grid; gap: 14px; }
+.att-rules .lbl { display: block; font-size: 14px; color: var(--ops-muted); margin-bottom: 4px; }
+.att-rules input { width: 90px; min-height: 44px; }
+.att-maths td { white-space: normal; padding: 8px; }
+.att-maths td:first-child { font-weight: 600; white-space: nowrap; }
+.att-maths .amount { margin-left: 6px; align-items: center; }
+.att-warn { border: 1px solid var(--ops-warn-line); background: var(--ops-warn-bg); border-radius: 6px; padding: 8px 12px; }
+.att-adv-list { list-style: none; margin: 0; padding: 0; }
+.att-adv-list li { display: flex; gap: 12px; align-items: center; border-bottom: 1px solid var(--ops-rule); }
+.att-adv-list li b { font-variant-numeric: tabular-nums; }
+.att-adv-list li .muted { flex: 1; }
+.ops .linkish { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: inherit; cursor: pointer; text-align: left; }
+.ops-list tr[aria-selected="true"] td { background: var(--ops-pill); }
+@media (max-width: 640px) {
+  .att-row .seg { width: 100%; }
+  .att-row .seg button { flex: 1 1 auto; padding: 0 6px; }
+  .att-maths td:first-child { white-space: normal; }
+}
