@@ -305,3 +305,55 @@ export function useDishHistory(kind: 'dish' | 'made', id: number) {
       apiClient.get<{ name: string | null; entries: HistoryEntry[] }>(`/costing/${kind === 'dish' ? 'menu' : 'item'}/${id}/history`).then(r => r.data),
   });
 }
+
+// ---------- Batches (admin and owner; no prices) ----------
+
+export interface MadeItem {
+  id: number;
+  name: string;
+  unit: string;
+  yield_per_batch: Num;
+}
+
+export interface BatchRecord {
+  id: number;
+  made_item_id: number;
+  name: string;
+  unit: string;
+  batches: Num;
+  expected_yield: Num;
+  actual_yield: Num;
+  yield_loss: Num;
+  recorded_by: string;
+  created_at: string;
+  /** What went out, each in its item's own unit. */
+  lines: { item_id: number; name: string; quantity: Num; unit: string }[];
+}
+
+const batchKeys = {
+  made: () => [...inventoryKeys.all, 'batches', 'made-items'] as const,
+  day: (businessDate?: string) => [...inventoryKeys.all, 'batches', businessDate ?? 'today'] as const,
+};
+
+/** Made items with a recipe and what one batch makes. */
+export function useMadeItems() {
+  return useQuery({ queryKey: batchKeys.made(), queryFn: async () => (await apiClient.get<MadeItem[]>('/batches/made-items')).data });
+}
+
+/** One sheet day's batches; no date is today. */
+export function useBatches(businessDate?: string) {
+  return useQuery({
+    queryKey: batchKeys.day(businessDate),
+    queryFn: async () => (await apiClient.get<BatchRecord[]>('/batches', { params: businessDate ? { business_date: businessDate } : {} })).data,
+  });
+}
+
+/** Records a batch: ingredients out, yield in. Refreshes stock and the sheet. */
+export function useMakeBatch() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: { made_item_id: number; batches: number; actual_yield?: number }) =>
+      (await apiClient.post<BatchRecord>('/batches', body)).data,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: inventoryKeys.all }),
+  });
+}

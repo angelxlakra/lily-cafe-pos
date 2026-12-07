@@ -162,6 +162,8 @@ class TransactionType(str, enum.Enum):
     PURCHASE = "PURCHASE"
     USAGE = "USAGE"
     ADJUSTMENT = "ADJUSTMENT"
+    # Made a batch: ingredients out (negative), the made item in (positive).
+    BATCH = "BATCH"
 
 class InventoryTransaction(Base):
     __tablename__ = "inventory_transactions"
@@ -192,6 +194,8 @@ class InventoryTransaction(Base):
     # Only approved rows can become the item's price; stock moves regardless.
     price_status = Column(String(10), nullable=True)
     price_reviewed_at = Column(DateTime(timezone=True), nullable=True)
+    # BATCH rows only: which batch moved this (batch_models.Batch).
+    batch_id = Column(Integer, ForeignKey("batches.id"), nullable=True, index=True)
 
     # Relationships
     item = relationship("InventoryItem", back_populates="transactions")

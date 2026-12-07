@@ -53,6 +53,7 @@ const timeFormat = new Intl.DateTimeFormat('en-IN', {
 const movementLabel = (tx: InventoryTransaction) => {
   if (tx.transaction_type === 'PURCHASE') return 'Delivery';
   if (tx.transaction_type === 'USAGE') return 'Used';
+  if (tx.transaction_type === 'BATCH') return 'Batch';
   return tx.notes?.startsWith('Daily count') ? 'Nightly count' : 'Correction';
 };
 

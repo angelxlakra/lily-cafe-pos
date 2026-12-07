@@ -77,6 +77,8 @@ _INVENTORY_ADDED_COLUMNS = {
         "unit": "VARCHAR(20)",
         "price_status": "VARCHAR(10)",
         "price_reviewed_at": "DATETIME",
+        # batches is created by create_all() before this runs.
+        "batch_id": "INTEGER REFERENCES batches(id)",
     },
     "vendors": {
         "message_template": "VARCHAR(1000)",
@@ -271,6 +273,7 @@ def init_db():
     from app.models import attendance_models  # noqa - staff, attendance, advances, payslips
     from app.models import waste_models  # noqa - waste log (append-only triggers come with the table)
     from app.models.purchase_edit_models import PurchaseEditLog  # noqa - daily sheet edit history
+    from app.models.batch_models import Batch  # noqa - ensures batches table is created
 
     Base.metadata.create_all(bind=engine)
 
