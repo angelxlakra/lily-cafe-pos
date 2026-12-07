@@ -77,6 +77,13 @@ def test_mk_admin_naming_lily_is_refused_owner_may_switch(client, lily_item):
     assert client.get(f"{INV}/items", headers=OWNER_AT_MK).json()["items"] == []
 
 
+def test_mk_admin_is_refused_lilys_orders_menu_and_analytics(client):
+    for path in ("/api/v1/orders", "/api/v1/menu", "/api/v1/admin/stats"):
+        assert client.get(path, headers=MARYS).status_code == 403, path
+        assert client.get(path, headers=LILY).status_code == 200, path
+        assert client.get(path, headers=OWNER_AT_MK).status_code == 200, path
+
+
 def test_rows_made_at_mk_are_marys(client, test_db):
     r = client.post(f"{INV}/items", headers=OWNER_AT_MK, json={"name": "Milk", "unit": "L"})
     assert r.status_code == 201, r.text

@@ -10,7 +10,7 @@ from app.db.session import get_db
 from app.core.security import BRANCHES, get_current_user, get_current_owner, get_optional_user
 
 # Re-export for convenience
-__all__ = ["get_db", "get_current_user", "get_current_owner", "get_optional_user", "current_branch"]
+__all__ = ["get_db", "get_current_user", "get_current_owner", "get_optional_user", "current_branch", "lily_only"]
 
 
 def current_branch(
@@ -33,3 +33,9 @@ def current_branch(
         yield branch
     finally:
         db.info.pop("branch", None)
+
+
+def lily_only(user: schemas.TokenData | None = Depends(get_optional_user)):
+    """Orders, tables, menu, billing and analytics are Lily Cafe's: a Mary's Kitchen login is refused."""
+    if user and user.branch != "lily":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Mary's Kitchen has no orders, menu or billing.")
