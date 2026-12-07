@@ -15,6 +15,7 @@ import { entryUnit, isPriceJump, lineColumns, parseRupees, pickItems, rupees, sh
 import type { DayItemColumns, InventoryItem, Purchase, PurchaseEditEntry, PurchaseItem } from '../types/inventory';
 import { useApproveAllPrices, useOverview, usePendingPrices, usePurchaseDay, useReviewPrice } from './api';
 import type { PendingPrice, RippleDish } from './api';
+import { DayBatches } from './Batches';
 
 const NEW_ITEM_UNITS = ['kg', 'L', 'pcs', 'pack', 'bottle'];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -424,7 +425,7 @@ export default function DailySheetPage() {
             <tr>
               <th>Item</th><th>Brand</th><th className="n">Unit qty</th><th className="n">Rate ₹</th><th className="n">Purchased</th>
               <th className="n">In ₹</th>
-              <th className="n" title="From the day's sales × recipes">Out (used)</th>
+              <th className="n" title="From the day's sales × recipes, plus batches made">Out (used)</th>
               <th className="n" title="What should be left: start of day + bought − used">Remaining</th>
               <th className="n" title="Tonight's count for this item">Day-end</th>
               <th className="n" title="Remaining − day-end">Wastage</th>
@@ -482,6 +483,7 @@ export default function DailySheetPage() {
         </table>
       </div>
 
+      <DayBatches date={date} editable={editable} />
       {!!day?.edit_history.length && <EditHistory entries={day.edit_history} />}
     </>
   );

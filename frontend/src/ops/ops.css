@@ -625,3 +625,12 @@
 .ops-vendor-form .tpl-preview .ops-msg { margin-top: 0; }
 .ops-vendor-form .tpl-preview pre { padding-right: 12px; }
 .ops-vendor-form p.muted { margin: 0; }
+/* Made a batch (Batches.tsx) */
+.ops-batches { margin-top: 24px; }
+.ops-batches .chips { align-items: center; margin-bottom: 10px; }
+.ops-batch { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 180px)); gap: 8px 12px; margin: 8px 0 12px; }
+.ops-batch label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.ops-batch .wide { grid-column: 1 / -1; margin: 0; }
+.ops-batches .ops-t td.lines { white-space: normal; min-width: 200px; }
+.ops-batches .ops-t td.up { font-weight: 600; }
+.ops-batch span.err { display: inline; font-size: inherit; }

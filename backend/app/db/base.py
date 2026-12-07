@@ -33,6 +33,7 @@ from app.models.oauth_models import (  # noqa
 
 from app.models.costing_models import ( DishCosting, DishCostingIngredient)
 from app.models.purchase_edit_models import PurchaseEditLog  # noqa
+from app.models.batch_models import Batch  # noqa
 
 __all__ = [
     "Base",

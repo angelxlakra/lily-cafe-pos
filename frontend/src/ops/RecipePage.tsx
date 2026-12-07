@@ -15,6 +15,7 @@ import {
 } from './api';
 import OpsConfirm from './OpsConfirm';
 import PriceHistory from './PriceHistory';
+import { MadeBatchButton } from './Batches';
 import type { OverviewRow, Recipe } from './api';
 import { useAuth } from '../hooks/useAuth';
 import { editText, itemPrice, parseTyped, showPack, type ShownPrice } from './packPrice';
@@ -351,6 +352,7 @@ function Editor({ kind, subjectId, name, recipe, sellingPrice, items, overviewRo
           })}
         </p>
       )}
+      {isMade && <MadeBatchButton itemId={subjectId} />}
       </section>
 
       <div className="r-table">

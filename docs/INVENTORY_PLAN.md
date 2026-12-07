@@ -252,7 +252,7 @@ The Lily pieces don't filter or switch on it; Mary's Kitchen adds the token clai
      overtime = hours × rate. Advances logged when given; repayment typed on each month's payslip;
      running balance shown. Month payslip with a "paid" mark.
    - Mary's Kitchen has its own staff. The owners may name an attendance app to match later.
-6. **Batch making.** Status: not started.
+6. **Batch making.** Status: built (PR to `pre-release`); see "What shipped".
    - "Made a batch" on a made item's page: number of batches and actual yield (defaults to the
      recipe yield). Ingredients out per the recipe, actual yield in. Admin and owner.
    - Shows on the day's sheet; a yield under the recipe's reads as a yield loss. Closes the
@@ -481,6 +481,26 @@ Each vendor's `message_template` takes `{vendor}`, `{date}` (today, "7 Dec 2026"
 format ("• Onion — 5 kg", the name alone for yes/no items), kept so the default didn't change. The
 API refuses a template without `{items}`. The editor shows a live preview with sample items and
 buttons to insert each placeholder; the Order page's Copy uses the vendor's template.
+
+**Batch making (2026-12-07).** Closes "nothing records made a batch".
+- `POST /batches` (admin and owner): ingredients × batches out, actual yield (default batches ×
+  recipe yield) into the made item, in one commit. Units convert with `to_item_unit`, the same
+  bridge (pack size) as sales usage. Yes/no lines aren't deducted. A line that can't convert
+  refuses the whole batch with "Set a pack size first: …"; nothing moves.
+- Recorded as a `batches` row (batches, expected and actual yield, unit, who, `branch`) plus
+  `BATCH` stock transactions carrying `batch_id`. Expected yield is stored, so a later recipe
+  edit can't change a past batch's yield loss.
+- Daily sheet: "Batches made" lists the day's batches (expected, actual, yield loss, ingredients
+  out, who). An ingredient's Out adds what batches took. Opening now falls back to the night's
+  first move of any kind, not the first purchase line (a batch before the purchase broke it).
+- Admins log a batch from the daily sheet ("Made a batch of …" chips, from
+  `GET /batches/made-items`, no costs). Owners also get "Made a batch" on the made item's recipe page.
+- Known limits: stock columns are 2-decimal, so 15 g out of a kg item reads 0.01 kg; stock may
+  go below 0 if a batch uses more than the system thinks is there; a made item bought the same
+  day doesn't add its batch yield to that row's Remaining. No undo: a wrong batch is fixed with a
+  correction on the Stock log.
+- Built as `app/models/batch_models.py`, `app/api/v1/endpoints/batches.py`,
+  `frontend/src/ops/Batches.tsx`. Tests: `backend/tests/test_batches.py`.
 
 **Inventory in one place (2026-11-03).** The old Inventory page is gone; everything it did now
 lives under `/admin/ops`.

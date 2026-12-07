@@ -103,7 +103,7 @@ export interface LowStockItem extends InventoryItem {
   percentage_remaining: number;
 }
 
-export type TransactionType = 'PURCHASE' | 'USAGE' | 'ADJUSTMENT';
+export type TransactionType = 'PURCHASE' | 'USAGE' | 'ADJUSTMENT' | 'BATCH';
 
 export interface InventoryTransaction {
   id: number;

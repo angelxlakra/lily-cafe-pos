@@ -29,6 +29,7 @@ from app.schemas import TokenData, UserRole
 from app.utils.email_sender import send_inventory_report
 from app.utils.units import IncompatibleUnitError, compatible, convert, family, is_measure, normalize
 from app.api.v1.endpoints import costing as costing_endpoints
+from app.api.v1.endpoints.batches import batch_out
 from app.utils import price_history, pricing, usage
 
 router = APIRouter()
@@ -773,6 +774,9 @@ def _day_columns(db: Session, day: date, rows: List[InventoryTransaction]) -> di
     """
     items = {t.item_id: t.item for t in rows}
     used = usage.used_on(db, day, items.values())
+    # Batches made that night take their ingredients out too.
+    for item_id, out in batch_out(db, day, items).items():
+        used[item_id] = (used[item_id] or Decimal(0)) + out
     start, _ = night_utc_bounds(day)
     count = (
         db.query(InventoryCount).filter(InventoryCount.business_date == day)
@@ -792,7 +796,16 @@ def _day_columns(db: Session, day: date, rows: List[InventoryTransaction]) -> di
             .order_by(InventoryTransaction.created_at.desc(), InventoryTransaction.id.desc())
             .first()
         )
-        opening = before[0] if before else lines[0].previous_quantity
+        if before is None:
+            # No history before tonight: the night's first move of any kind (a batch
+            # can come before the first purchase) holds the stock it started from.
+            before = (
+                db.query(InventoryTransaction.previous_quantity)
+                .filter(InventoryTransaction.item_id == item_id, InventoryTransaction.created_at >= start)
+                .order_by(InventoryTransaction.created_at, InventoryTransaction.id)
+                .first()
+            )
+        opening = before[0]
         bought = sum((t.quantity for t in lines), Decimal(0))
         remaining = None if used[item_id] is None else opening + bought - used[item_id]
         day_end = counted.get(item_id)
