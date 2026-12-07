@@ -544,6 +544,7 @@
 .att-rules input { width: 90px; min-height: 44px; }
 .att-maths td { white-space: normal; padding: 8px; }
 .att-maths td:first-child { font-weight: 600; white-space: nowrap; }
+.att-maths td.n { white-space: nowrap; }
 .att-maths .amount { margin-left: 6px; align-items: center; }
 .att-warn { border: 1px solid var(--ops-warn-line); background: var(--ops-warn-bg); border-radius: 6px; padding: 8px 12px; }
 .att-adv-list { list-style: none; margin: 0; padding: 0; }
@@ -551,7 +552,8 @@
 .att-adv-list li b { font-variant-numeric: tabular-nums; }
 .att-adv-list li .muted { flex: 1; }
 .ops .linkish { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: inherit; cursor: pointer; text-align: left; }
-.ops-list tr[aria-selected="true"] td { background: var(--ops-pill); }
+.att-pay tbody tr { cursor: pointer; }
+.att-pay tbody tr:hover td, .att-pay tr[aria-selected="true"] td { background: var(--ops-pill); }
 @media (max-width: 640px) {
   .att-row .seg { width: 100%; }
   .att-row .seg button { flex: 1 1 auto; padding: 0 6px; }

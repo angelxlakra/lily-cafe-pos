@@ -39,20 +39,20 @@ export default function PayPage() {
         : !slips.length ? <p className="muted">Nobody on the staff list worked this month.</p>
         : (
           <div className="ops-wrap">
-            <table className="ops-t ops-list">
+            <table className="ops-t att-pay">
               <thead>
-                <tr><th>Name</th><th className="n">Days paid</th><th className="n">Gross</th><th className="n">Overtime</th><th className="n">Repayment</th><th className="n">Net</th><th>Paid</th></tr>
+                <tr><th>Name</th><th className="n">Net</th><th>Paid</th><th className="n">Days paid</th><th className="n">Gross</th><th className="n">Overtime</th><th className="n">Repayment</th></tr>
               </thead>
               <tbody>
                 {slips.map(s => (
                   <tr key={s.staff_id} className="click" aria-selected={s.staff_id === open} onClick={() => setOpen(s.staff_id === open ? null : s.staff_id)}>
                     <td className="name"><button type="button" className="linkish" aria-expanded={s.staff_id === open}>{s.name}</button></td>
+                    <td className="n"><b>{rupees(s.net)}</b></td>
+                    <td>{s.paid_on ? <span className="pill ok">Paid {shortDate(s.paid_on)}</span> : <span className="pill warn">Due</span>}</td>
                     <td className="n">{days(s.paid_days)} / {s.days_in_month}</td>
                     <td className="n">{rupees(s.gross)}</td>
                     <td className="n">{rupees(s.overtime)}</td>
                     <td className="n">{n(s.repayment) ? `− ${rupees(s.repayment)}` : '—'}</td>
-                    <td className="n"><b>{rupees(s.net)}</b></td>
-                    <td>{s.paid_on ? <span className="pill ok">Paid {shortDate(s.paid_on)}</span> : <span className="pill warn">Due</span>}</td>
                   </tr>
                 ))}
               </tbody>
