@@ -227,7 +227,7 @@ The Lily pieces don't filter or switch on it; Mary's Kitchen adds the token clai
      per portion. Lines with no MRP are left out of the discount and read "no MRP".
    - A recipe line in g/ml on a pcs/pkt item with no pack size is flagged "set pack size", never
      costed wrongly.
-2. **Waste log.** Status: not started.
+2. **Waste log.** Status: built, PR to `pre-release` (see "What shipped").
    - Free-text fields: date, item, quantity, consumed by, made by; plus recorded by (from login).
      Record only, stock untouched.
    - Admin and owner can add. Append-only, enforced in the database with triggers (as
@@ -446,6 +446,16 @@ the order messages (7).
     and repayment can't change until the owner unmarks it.
 - **Check:** `tests/test_attendance_pay.py` holds a hand-worked October with half days, unpaid
   leave, overtime and a repayment (net ₹12,868), and the same month through the API.
+
+**Waste log (2026-12-07).** `/admin/ops/waste`, admin and owner, in the nav for both.
+- Table `waste_log`: day (defaults to the business day), item, quantity, consumed by, made by, all
+  free text; recorded_by from the login, created_at, `corrects_id`, `branch`. Stock is not touched.
+- Append-only: no edit or delete endpoint, and SQLite triggers (created with the table, via an
+  `after_create` hook on the model) refuse UPDATE and DELETE.
+- "Correct this" prefills a new entry with `corrects_id`; the old row reads "corrected by #n", the
+  new one "corrects #m". `corrects_id` is unique, so a row is corrected once; to fix a correction,
+  correct the correction.
+- The log is newest first, From/To filter (last 30 days by default). Tests: `tests/test_waste_log.py`.
 
 **Inventory in one place (2026-11-03).** The old Inventory page is gone; everything it did now
 lives under `/admin/ops`.

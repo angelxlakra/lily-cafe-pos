@@ -61,3 +61,4 @@ __all__ = [
 from app.models.attendance_models import (  # noqa
     Attendance, AttendanceSettings, Payslip, Staff, StaffAdvance,
 )
+from app.models.waste_models import WasteEntry  # noqa

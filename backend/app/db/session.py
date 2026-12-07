@@ -250,6 +250,7 @@ def init_db():
     from app.models.digest_models import DailyDigest  # noqa - ensures daily_digests table is created
     from app.models.costing_models import DishCosting, DishCostingIngredient, DishPriceHistory  # noqa - ensures dish costing tables are created
     from app.models import attendance_models  # noqa - staff, attendance, advances, payslips
+    from app.models import waste_models  # noqa - waste log (append-only triggers come with the table)
 
     Base.metadata.create_all(bind=engine)
 
