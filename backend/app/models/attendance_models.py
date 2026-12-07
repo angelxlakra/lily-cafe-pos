@@ -28,7 +28,7 @@ class Staff(Base):
     monthly_salary = Column(Numeric(10, 2), nullable=False)
     overtime_rate = Column(Numeric(10, 2), nullable=False, default=0)  # ₹ per hour
     joined_on = Column(Date, nullable=False)
-    is_active = Column(Boolean, nullable=False, default=True)
+    left_on = Column(Date, nullable=True)  # last working day; paid up to and including it
     branch = _branch()
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 

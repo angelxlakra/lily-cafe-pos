@@ -35,7 +35,7 @@ class StaffIn(BaseModel):
     monthly_salary: Decimal = Field(..., ge=0, max_digits=10, decimal_places=2)
     overtime_rate: Decimal = Field(0, ge=0, max_digits=10, decimal_places=2)
     joined_on: date
-    is_active: bool = True
+    left_on: Optional[date] = None  # last working day
 
 
 class StaffPatch(BaseModel):
@@ -45,7 +45,7 @@ class StaffPatch(BaseModel):
     monthly_salary: Optional[Decimal] = Field(None, ge=0, max_digits=10, decimal_places=2)
     overtime_rate: Optional[Decimal] = Field(None, ge=0, max_digits=10, decimal_places=2)
     joined_on: Optional[date] = None
-    is_active: Optional[bool] = None
+    left_on: Optional[date] = None
 
 
 class SettingsIn(BaseModel):
@@ -111,7 +111,16 @@ def _settings_out(s: AttendanceSettings) -> dict:
 def _staff_out(s: Staff) -> dict:
     return {"id": s.id, "name": s.name, "phone": s.phone, "monthly_salary": str(s.monthly_salary),
             "overtime_rate": str(s.overtime_rate), "joined_on": s.joined_on.isoformat(),
-            "is_active": s.is_active}
+            "left_on": s.left_on.isoformat() if s.left_on else None}
+
+
+def _works_on(s: Staff, day: date) -> bool:
+    return s.joined_on <= day and (s.left_on is None or day <= s.left_on)
+
+
+def _check_dates(s: Staff) -> None:
+    if s.left_on and s.left_on < s.joined_on:
+        raise HTTPException(400, "The last working day can't be before the joining date.")
 
 
 def _get_staff(db: Session, staff_id: int) -> Staff:
@@ -168,7 +177,7 @@ def _payslip(db: Session, staff: Staff, y: int, m: int) -> dict:
         carry_over=s.carry_over, leaves_by_month=leaves_by_month, frozen_carry=frozen)
     repayment = row.repayment if row else Decimal(0)
     figures = payroll.compute(
-        salary=staff.monthly_salary, overtime_rate=staff.overtime_rate, joined_on=staff.joined_on,
+        salary=staff.monthly_salary, overtime_rate=staff.overtime_rate, joined_on=staff.joined_on, left_on=staff.left_on,
         year=y, month=m, marks=marks, weekly_offs=_offs(s), weekly_off_paid=s.weekly_off_paid,
         leaves_per_month=s.paid_leaves_per_month, carry_in=carry, carry_over=s.carry_over,
         repayment=repayment)
@@ -176,6 +185,7 @@ def _payslip(db: Session, staff: Staff, y: int, m: int) -> dict:
     figures["advance_before"] = payroll._s(before)
     figures["advance_after"] = payroll._s(before - repayment)
     figures["joined_on"] = staff.joined_on.isoformat()
+    figures["left_on"] = staff.left_on.isoformat() if staff.left_on else None
     return {**figures, **base}
 
 
@@ -188,12 +198,13 @@ def _locked(db: Session, staff_id: int, day: date) -> bool:
 
 @router.get("")
 def list_staff(db: Session = Depends(get_db), _: TokenData = Depends(get_current_owner)):
-    return [_staff_out(s) for s in db.query(Staff).order_by(Staff.is_active.desc(), Staff.name)]
+    return [_staff_out(s) for s in db.query(Staff).order_by(Staff.left_on.isnot(None), Staff.name)]
 
 
 @router.post("", status_code=201)
 def add_staff(data: StaffIn, db: Session = Depends(get_db), _: TokenData = Depends(get_current_owner)):
     staff = Staff(**data.model_dump())
+    _check_dates(staff)
     db.add(staff)
     db.commit()
     return _staff_out(staff)
@@ -221,7 +232,7 @@ def put_settings(data: SettingsIn, db: Session = Depends(get_db), _: TokenData =
 def get_day(day: date, db: Session = Depends(get_db), _: TokenData = Depends(get_current_user)):
     marks = {a.staff_id: a for a in db.query(Attendance).filter(Attendance.day == day)}
     staff = [s for s in db.query(Staff).order_by(Staff.name)
-             if s.id in marks or (s.is_active and s.joined_on <= day)]
+             if s.id in marks or _works_on(s, day)]
     return {
         "day": day.isoformat(),
         "weekly_off": day.weekday() in _offs(_settings(db)),
@@ -246,6 +257,8 @@ def mark_day(data: MarkDayIn, db: Session = Depends(get_db), user: TokenData = D
             raise HTTPException(400, f"Mark {staff.name} for the day before adding overtime.")
         if data.day < staff.joined_on:
             raise HTTPException(400, f"{staff.name} joined on {staff.joined_on:%d %b %Y}.")
+        if staff.left_on and data.day > staff.left_on and r.status is not None:
+            raise HTTPException(400, f"{staff.name}'s last working day was {staff.left_on:%d %b %Y}.")
         row = db.query(Attendance).filter_by(staff_id=staff.id, day=data.day).first()
         same = (row.status, row.overtime_hours) == (r.status, r.overtime_hours) if row else r.status is None
         if same:
@@ -272,7 +285,8 @@ def month_pay(month: str = MonthParam, db: Session = Depends(get_db), _: TokenDa
     marked = {sid for (sid,) in db.query(Attendance.staff_id).filter(
         Attendance.day >= days[0], Attendance.day <= days[-1]).distinct()}
     staff = [s for s in db.query(Staff).order_by(Staff.name)
-             if s.joined_on <= days[-1] and (s.is_active or s.id in marked or _slip(db, s.id, y, m))]
+             if s.id in marked or _slip(db, s.id, y, m)
+             or (s.joined_on <= days[-1] and (s.left_on is None or s.left_on >= days[0]))]
     return [_payslip(db, s, y, m) for s in staff]
 
 
@@ -378,8 +392,9 @@ def edit_staff(staff_id: int, data: StaffPatch, db: Session = Depends(get_db),
                _: TokenData = Depends(get_current_owner)):
     staff = _get_staff(db, staff_id)
     for k, v in data.model_dump(exclude_unset=True).items():
-        if v is None and k != "phone":
+        if v is None and k not in ("phone", "left_on"):
             raise HTTPException(400, f"{k} can't be empty.")
         setattr(staff, k, v)
+    _check_dates(staff)
     db.commit()
     return _staff_out(staff)

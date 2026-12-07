@@ -16,7 +16,8 @@ export interface Staff {
   monthly_salary: string;
   overtime_rate: string;
   joined_on: string;
-  is_active: boolean;
+  /** Last working day; null while they still work here. */
+  left_on: string | null;
 }
 export type StaffIn = Omit<Staff, 'id'>;
 
@@ -46,6 +47,7 @@ export interface Payslip {
   paid_on: string | null;
   paid_by: string | null;
   joined_on: string;
+  left_on: string | null;
   days_in_month: number;
   salary: string;
   day_rate: string;

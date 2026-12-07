@@ -96,6 +96,9 @@ function PayslipCard({ slip }: { slip: Payslip }) {
       {slip.joined_on > `${slip.month}-01` && slip.joined_on.slice(0, 7) === slip.month && (
         <p className="muted">Joined {shortDate(slip.joined_on)}: paid from that day.</p>
       )}
+      {slip.left_on?.slice(0, 7) === slip.month && (
+        <p className="muted">Last working day {shortDate(slip.left_on)}: paid up to that day.</p>
+      )}
       {n(c.unmarked) > 0 && !paid && (
         <p className="att-warn">{days(c.unmarked)} days not marked yet. They pay nothing until marked on the Attendance page.</p>
       )}

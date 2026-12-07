@@ -10,7 +10,9 @@ import {
   type Staff, type StaffIn, type StaffSettings,
 } from './attendanceApi';
 
-const BLANK: StaffIn = { name: '', phone: '', monthly_salary: '', overtime_rate: '0', joined_on: localDate(), is_active: true };
+const shortDate = (d: string) => new Date(`${d}T00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+
+const BLANK: StaffIn = { name: '', phone: '', monthly_salary: '', overtime_rate: '0', joined_on: localDate(), left_on: null };
 
 /** A visible either/or choice, in words. */
 function Toggle({ label, value, words, onChange }: { label: string; value: boolean; words: [string, string]; onChange: (v: boolean) => void }) {
@@ -48,12 +50,12 @@ export default function StaffPage() {
               </thead>
               <tbody>
                 {staff.data.map(s => (
-                  <tr key={s.id} className={s.is_active ? undefined : 'sub'}>
-                    <td><b>{s.name}</b>{!s.is_active && <> <span className="pill">Left</span></>}</td>
+                  <tr key={s.id} className={s.left_on ? 'sub' : undefined}>
+                    <td><b>{s.name}</b>{s.left_on && <> <span className="pill">Left {shortDate(s.left_on)}</span></>}</td>
                     <td>{s.phone || '—'}</td>
                     <td className="n">{rupees(s.monthly_salary)}</td>
                     <td className="n">{rupees(s.overtime_rate)}</td>
-                    <td>{new Date(`${s.joined_on}T00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</td>
+                    <td>{shortDate(s.joined_on)}</td>
                     <td className="x"><button type="button" className="btn ghost" onClick={() => setEditing(s)}>Edit</button></td>
                   </tr>
                 ))}
@@ -82,7 +84,17 @@ function StaffForm({ staff, onDone }: { staff: Staff | null; onDone: () => void 
       <label>Monthly salary (₹)<input required type="number" inputMode="decimal" min="0" step="0.01" value={form.monthly_salary} onChange={e => set({ monthly_salary: e.target.value })} /></label>
       <label>Overtime ₹ per hour<input required type="number" inputMode="decimal" min="0" step="0.01" value={form.overtime_rate} onChange={e => set({ overtime_rate: e.target.value })} /></label>
       <label>Joined on<input required type="date" value={form.joined_on} onChange={e => set({ joined_on: e.target.value })} /></label>
-      {staff && <Toggle label="Still working here?" value={form.is_active} words={['Works here', 'Has left']} onChange={v => set({ is_active: v })} />}
+      {staff && (
+        <div>
+          <Toggle label="Still working here?" value={!form.left_on} words={['Works here', 'Has left']} onChange={v => set({ left_on: v ? null : localDate() })} />
+          {form.left_on && (
+            <label>Last working day
+              <input required type="date" min={form.joined_on} value={form.left_on} onChange={e => set({ left_on: e.target.value })} />
+              <span className="muted">Paid up to and including this day.</span>
+            </label>
+          )}
+        </div>
+      )}
       {save.isError && <p role="alert" className="err">{describeApiError(save.error)}</p>}
       <div className="ops-actions">
         <button type="submit" className="btn" disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save'}</button>

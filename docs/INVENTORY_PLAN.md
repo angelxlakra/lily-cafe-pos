@@ -430,7 +430,7 @@ the order messages (7).
 - **Pages:** Attendance (`/admin/ops/attendance`, any login): one row per staff for a day, one
   worded status toggle (Present / Half day / Absent / Leave / Off) plus overtime hours, saved with
   one Save. Staff and Pay (`/admin/ops/staff`, `/admin/ops/pay`, owner only): staff with salary,
-  ₹/hour overtime and joining date; the branch's rules (weekly off days, paid or not, paid
+  ₹/hour overtime, joining date and last working day (paid up to and including it); the branch's rules (weekly off days, paid or not, paid
   leaves a month, carry-over); each month's payslips with the maths written out, advances and
   the paid mark. The API enforces it: admin can mark days but never sees pay.
 - **Tables:** `staff`, `attendance_settings` (one row per branch), `attendance` (unique per staff

@@ -111,3 +111,25 @@ def test_the_month_through_the_api(client, owner_headers, admin_headers):
     client.patch(f"{STAFF}/{ravi}", headers=owner_headers, json={"monthly_salary": "20000"})
     assert client.get(f"{STAFF}/{ravi}/payslip", headers=owner_headers, params=MONTH).json()["net"] == 12868
     assert client.get(f"{STAFF}/{ravi}/advances", headers=owner_headers).json()["balance"] == "2000"
+
+
+def test_a_leaver_is_paid_up_to_the_last_working_day(client, owner_headers, admin_headers):
+    slip = payroll.compute(
+        salary=Decimal(15500), overtime_rate=Decimal(0), joined_on=date(2026, 1, 1), left_on=date(2026, 10, 10),
+        year=2026, month=10, marks={date(2026, 10, d): ("present", Decimal(0)) for d in range(1, 11) if d != 4},
+        weekly_offs={6}, weekly_off_paid=True, leaves_per_month=Decimal(0),
+        carry_in=Decimal(0), carry_over=False, repayment=Decimal(0),
+    )
+    # 1st–10th: 9 present + Sunday the 4th; the Sundays after leaving aren't paid. ₹15,500 ÷ 31 × 10.
+    assert (slip["paid_days"], slip["counts"]["unmarked"], slip["net"]) == ("10", "0", 5000)
+
+    r = client.post(STAFF, headers=owner_headers, json={
+        "name": "Asha", "monthly_salary": "15500", "joined_on": "2026-01-01", "left_on": "2026-10-10"})
+    asha = r.json()["id"]
+    assert client.get(f"{STAFF}/attendance", headers=admin_headers, params={"day": "2026-10-11"}).json()["rows"] == []
+    late = client.put(f"{STAFF}/attendance", headers=admin_headers, json={
+        "day": "2026-10-12", "rows": [{"staff_id": asha, "status": "present", "overtime_hours": 0}]})
+    assert late.status_code == 400
+    assert [s["name"] for s in client.get(f"{STAFF}/pay", headers=owner_headers, params={"month": "2026-11"}).json()] == []
+    assert client.patch(f"{STAFF}/{asha}", headers=owner_headers, json={"left_on": "2025-12-31"}).status_code == 400
+    assert client.patch(f"{STAFF}/{asha}", headers=owner_headers, json={"left_on": None}).json()["left_on"] is None

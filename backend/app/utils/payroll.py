@@ -3,7 +3,7 @@
 Day rate = monthly salary ÷ days in that month, never rounded. Present = 1 day, half day = ½,
 absent = 0, leave paid while the allowance (this month's plus any carried over) lasts, weekly off
 paid or not per the settings. Overtime = hours × the staff member's ₹/hour. Only the net is
-rounded, to the rupee, half up. Days before the joining date don't count.
+rounded, to the rupee, half up. Days before joining or after the last working day don't count.
 """
 
 import calendar
@@ -29,6 +29,7 @@ def compute(
     salary: Decimal,
     overtime_rate: Decimal,
     joined_on: date,
+    left_on: date | None = None,
     year: int,
     month: int,
     marks: dict,  # date → (status, overtime hours)
@@ -49,7 +50,7 @@ def compute(
     leave_used = ZERO
 
     for d in days:
-        if d < joined_on:
+        if d < joined_on or (left_on and d > left_on):
             continue
         status, hours = marks.get(d, (None, ZERO))
         ot_hours += Decimal(hours or 0)
