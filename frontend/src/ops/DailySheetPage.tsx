@@ -672,14 +672,17 @@ function SheetRow({ purchase, brand, presence, columns, editable, cols, onSaved 
   const [busy, setBusy] = useState(false);
   const saved: Draft = { unitQty, rate: rate ?? undefined, count };
 
-  const run = async (action: () => Promise<unknown>) => {
+  /** `reasoned`: the held edit or removal was saved, so its reason line closes (a day-end save leaves it open). */
+  const run = async (action: () => Promise<unknown>, reasoned = false) => {
     try {
       setError(null);
       setBusy(true);
       await action();
-      setDraft(null);
-      setConfirmRemove(false);
-      setReason('');
+      if (reasoned) {
+        setDraft(null);
+        setConfirmRemove(false);
+        setReason('');
+      }
       onSaved();
     } catch (e) {
       setError(describeApiError(e));
@@ -715,7 +718,7 @@ function SheetRow({ purchase, brand, presence, columns, editable, cols, onSaved 
       ...(presence ? {} : { quantity: u * c * factor }),
       // Only when it means something, so the edit history doesn't read "Packs — → 1".
       ...(presence || (purchase.pack_count == null && draft?.count === undefined) ? {} : { pack_count: c }),
-    }));
+    }), true);
   };
 
   const numberCell = (field: keyof Draft, ariaLabel: string, positive: boolean, disabled = false) => {
@@ -728,7 +731,7 @@ function SheetRow({ purchase, brand, presence, columns, editable, cols, onSaved 
   const submit = () => {
     if (!reason.trim() || busy) return;
     if (draft) saveDraft();
-    else run(() => inventoryApi.deletePurchase(purchase.id, reason.trim()));
+    else run(() => inventoryApi.deletePurchase(purchase.id, reason.trim()), true);
   };
 
   const stock = (value: number | string | null | undefined, empty: string) =>
