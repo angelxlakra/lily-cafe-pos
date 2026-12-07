@@ -243,6 +243,7 @@ def init_db():
     from app.models.settings_model import AppSetting  # noqa - ensures app_settings table is created
     from app.models.digest_models import DailyDigest  # noqa - ensures daily_digests table is created
     from app.models.costing_models import DishCosting, DishCostingIngredient, DishPriceHistory  # noqa - ensures dish costing tables are created
+    from app.models import attendance_models  # noqa - staff, attendance, advances, payslips
 
     Base.metadata.create_all(bind=engine)
 

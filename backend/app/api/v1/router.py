@@ -18,6 +18,7 @@ from app.api.v1.endpoints import (
     print_jobs,
     settings,
     costing,
+    attendance,
 )
 
 api_router = APIRouter()
@@ -36,3 +37,4 @@ api_router.include_router(print_jobs.router, prefix="/print-jobs", tags=["print-
 api_router.include_router(settings.router, prefix="/settings", tags=["settings"])
 api_router.include_router(costing.router, prefix="/costing", tags=["costing"])
 api_router.include_router(ask.router, prefix="/ask", tags=["ask"])
+api_router.include_router(attendance.router, prefix="/staff", tags=["staff"])

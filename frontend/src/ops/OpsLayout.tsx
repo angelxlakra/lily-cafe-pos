@@ -19,6 +19,9 @@ export default function OpsLayout() {
           <NavLink to="/admin/ops/log" className={link}>Stock log</NavLink>
           {isOwner && <NavLink to="/admin/ops/setup" className={link}>Setup</NavLink>}
           {isOwner && <NavLink to="/admin/ops/recipes" className={link}>Recipes</NavLink>}
+          <NavLink to="/admin/ops/attendance" className={link}>Attendance</NavLink>
+          {isOwner && <NavLink to="/admin/ops/staff" className={link}>Staff</NavLink>}
+          {isOwner && <NavLink to="/admin/ops/pay" className={link}>Pay</NavLink>}
         </div>
         <button type="button" onClick={toggleTheme}>
           <span className="long">{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>

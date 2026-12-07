@@ -31,6 +31,9 @@ import SetupPage from './ops/SetupPage.tsx'
 import RecipePage from './ops/RecipePage.tsx'
 import RecipesListPage from './ops/RecipesListPage.tsx'
 import NewMadeItemPage from './ops/NewMadeItemPage.tsx'
+import AttendancePage from './ops/AttendancePage.tsx'
+import StaffPage from './ops/StaffPage.tsx'
+import PayPage from './ops/PayPage.tsx'
 import { legacyInventoryPath } from './utils/legacyInventory.ts'
 import { useAuth } from './hooks/useAuth'
 import './index.css'
@@ -163,6 +166,9 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
               <Route path="recipes/dish/:menuItemId" element={<ProtectedRoute requiredRole="owner"><RecipePage kind="dish" /></ProtectedRoute>} />
               <Route path="recipes/made/new" element={<ProtectedRoute requiredRole="owner"><NewMadeItemPage /></ProtectedRoute>} />
               <Route path="recipes/made/:itemId" element={<ProtectedRoute requiredRole="owner"><RecipePage kind="made" /></ProtectedRoute>} />
+              <Route path="attendance" element={<AttendancePage />} />
+              <Route path="staff" element={<ProtectedRoute requiredRole="owner"><StaffPage /></ProtectedRoute>} />
+              <Route path="pay" element={<ProtectedRoute requiredRole="owner"><PayPage /></ProtectedRoute>} />
             </Route>
 
             {/* Standalone unlisted tool — auth required, but no sidebar chrome */}
