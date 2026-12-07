@@ -21,6 +21,7 @@ export interface OrderVendor {
   id: number;
   name: string;
   phone?: string | null;
+  message_template?: string | null;
 }
 
 export interface OrderGroup<T extends OrderItem = OrderItem> {
@@ -90,12 +91,42 @@ export interface OrderLine {
   quantity: number | null;
 }
 
-/** The message as it is pasted into WhatsApp or Telegram. */
+/** One order line, the same for every vendor: "• Onion — 5 kg", or the name alone. */
+export function orderLine(line: OrderLine): string {
+  return line.quantity == null ? `• ${line.name}` : `• ${line.name} — ${showNumber(line.quantity)} ${unitFor(line.unit, line.quantity)}`;
+}
+
+/** Today's message, used when a vendor has no template of their own. */
+export const DEFAULT_TEMPLATE = '{greeting}. Please send tomorrow:\n{items}';
+
+/** The words a template can use; anything else in braces is left as typed. */
+export const PLACEHOLDERS = ['{vendor}', '{date}', '{items}', '{greeting}'] as const;
+
+/** The date as a vendor reads it: 7 Dec 2026 (the device's local day, not UTC). */
+export function orderDate(date: Date): string {
+  return date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+/** A vendor's template filled in. Blank = DEFAULT_TEMPLATE. Every copy of a placeholder is replaced. */
+export function expandTemplate(
+  template: string | null | undefined,
+  { vendor, date, lines }: { vendor: string; date: Date; lines: OrderLine[] },
+): string {
+  const values: Record<string, string> = {
+    '{vendor}': vendor,
+    '{date}': orderDate(date),
+    '{items}': lines.map(orderLine).join('\n'),
+    '{greeting}': greeting(date.getHours()),
+  };
+  const text = template?.trim() ? template : DEFAULT_TEMPLATE;
+  return text.replace(/\{(vendor|date|items|greeting)\}/g, match => values[match]);
+}
+
+/** The default message as it is pasted into WhatsApp or Telegram. */
 export function renderMessage(lines: OrderLine[], hour: number): string {
-  const body = lines.map(line =>
-    line.quantity == null ? `• ${line.name}` : `• ${line.name} — ${showNumber(line.quantity)} ${unitFor(line.unit, line.quantity)}`,
-  );
-  return [`${greeting(hour)}. Please send tomorrow:`, ...body].join('\n');
+  const at = new Date();
+  at.setHours(hour);
+  return expandTemplate(null, { vendor: '', date: at, lines });
 }
 
 /** A quantity as typed into the order: a positive number, or null when blank. */

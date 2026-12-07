@@ -78,6 +78,10 @@ _INVENTORY_ADDED_COLUMNS = {
         "price_status": "VARCHAR(10)",
         "price_reviewed_at": "DATETIME",
     },
+    "vendors": {
+        "message_template": "VARCHAR(1000)",
+        "archived_at": "DATETIME",
+    },
 }
 
 

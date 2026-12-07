@@ -1,7 +1,7 @@
 from typing import Annotated, Literal, Optional, List
 from datetime import date, datetime
 from decimal import Decimal
-from pydantic import BaseModel, Field, StringConstraints, model_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 from app.models.inventory_models import TransactionType
 
 # Category Schemas
@@ -202,13 +202,35 @@ class VendorCreate(BaseModel):
     phone: Optional[str] = Field(None, max_length=30)
     notes: Optional[str] = Field(None, max_length=500)
 
+    # Owner only: ignored when staff add a vendor from the daily sheet.
+    message_template: Optional[str] = Field(None, max_length=1000)
+
+    @field_validator("message_template")
+    @classmethod
+    def _template_lists_items(cls, v):
+        return _check_template(v)
+
 class VendorUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=100)
     phone: Optional[str] = Field(None, max_length=30)
     notes: Optional[str] = Field(None, max_length=500)
+    message_template: Optional[str] = Field(None, max_length=1000)
+
+    @field_validator("message_template")
+    @classmethod
+    def _template_lists_items(cls, v):
+        return _check_template(v)
+
+def _check_template(v: Optional[str]) -> Optional[str]:
+    """Blank means the default message. A template must say where the items go."""
+    v = (v or "").strip() or None
+    if v is not None and "{items}" not in v:
+        raise ValueError("The message needs {items} where the order lines go")
+    return v
 
 class Vendor(VendorCreate):
     id: int
+    archived_at: Optional[datetime] = None
     created_at: Optional[datetime] = None
 
     class Config:

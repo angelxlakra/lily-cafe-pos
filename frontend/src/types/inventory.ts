@@ -195,6 +195,8 @@ export interface Vendor {
   name: string;
   phone?: string | null;
   notes?: string | null;
+  /** The order message, with {vendor}, {date}, {items}, {greeting}. Blank = the default. */
+  message_template?: string | null;
 }
 
 export interface UsageItem {

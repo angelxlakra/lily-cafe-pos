@@ -27,6 +27,8 @@ import type {
   TransactionType
 } from '../types/inventory';
 
+export type VendorFields = Pick<Vendor, 'phone' | 'notes' | 'message_template'>;
+
 /** A count writes a line per item plus adjustments in one commit; it outlasts the global 10s timeout. */
 const COUNT_SAVE_TIMEOUT_MS = 60_000;
 
@@ -135,15 +137,21 @@ export const inventoryApi = {
     return response.data;
   },
 
-  createVendor: async (name: string): Promise<Vendor> => {
-    const response = await apiClient.post<Vendor>('/inventory/vendors', { name });
+  /** Anyone can add by name; phone, notes and message are kept only for the owner. */
+  createVendor: async (name: string, extra: VendorFields = {}): Promise<Vendor> => {
+    const response = await apiClient.post<Vendor>('/inventory/vendors', { ...extra, name });
     return response.data;
   },
 
   /** Owner only. A name another vendor already has is refused (409). */
-  updateVendor: async (id: number, data: { name?: string; phone?: string | null }): Promise<Vendor> => {
+  updateVendor: async (id: number, data: VendorFields & { name?: string }): Promise<Vendor> => {
     const response = await apiClient.patch<Vendor>(`/inventory/vendors/${id}`, data);
     return response.data;
+  },
+
+  /** Owner only. Archives: past purchases keep the name; pickers drop the vendor. */
+  deleteVendor: async (id: number): Promise<void> => {
+    await apiClient.delete(`/inventory/vendors/${id}`);
   },
 
   recordUsage: async (data: UsageCreate): Promise<any> => {

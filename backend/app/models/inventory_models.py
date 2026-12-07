@@ -152,6 +152,10 @@ class Vendor(Base):
     name = Column(String(100), nullable=False)
     phone = Column(String(30), nullable=True)
     notes = Column(String(500), nullable=True)
+    # The order message, with {vendor}, {date}, {items} (and {greeting}). Blank = the default.
+    message_template = Column(String(1000), nullable=True)
+    # Deleting archives: past purchases keep the name, pickers drop the vendor.
+    archived_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 class TransactionType(str, enum.Enum):
