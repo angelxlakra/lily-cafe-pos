@@ -64,3 +64,4 @@ from app.models.attendance_models import (  # noqa
     Attendance, AttendanceSettings, Payslip, Staff, StaffAdvance,
 )
 from app.models.waste_models import WasteEntry  # noqa
+from app.models.branch_models import DailySales, DailySalesEdit, StockTransfer  # noqa

@@ -64,6 +64,9 @@ class InventoryItem(Base):
     mrp_amount = Column(Numeric(12, 4), nullable=True)
     mrp_qty = Column(Numeric(12, 4), nullable=True)
     mrp_unit = Column(String(20), nullable=True)
+    branch = Column(String(20), nullable=False, default="lily", server_default="lily")
+    # At Mary's: the Lily item this one was first transferred from.
+    source_item_id = Column(Integer, nullable=True, index=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
     
@@ -156,6 +159,7 @@ class Vendor(Base):
     message_template = Column(String(1000), nullable=True)
     # Deleting archives: past purchases keep the name, pickers drop the vendor.
     archived_at = Column(DateTime(timezone=True), nullable=True)
+    branch = Column(String(20), nullable=False, default="lily", server_default="lily")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 class TransactionType(str, enum.Enum):
@@ -164,6 +168,8 @@ class TransactionType(str, enum.Enum):
     ADJUSTMENT = "ADJUSTMENT"
     # Made a batch: ingredients out (negative), the made item in (positive).
     BATCH = "BATCH"
+    # Lily -> Mary's: out at Lily when sent, in at Mary's when received.
+    TRANSFER = "TRANSFER"
 
 class InventoryTransaction(Base):
     __tablename__ = "inventory_transactions"
@@ -196,6 +202,7 @@ class InventoryTransaction(Base):
     price_reviewed_at = Column(DateTime(timezone=True), nullable=True)
     # BATCH rows only: which batch moved this (batch_models.Batch).
     batch_id = Column(Integer, ForeignKey("batches.id"), nullable=True, index=True)
+    branch = Column(String(20), nullable=False, default="lily", server_default="lily")
 
     # Relationships
     item = relationship("InventoryItem", back_populates="transactions")
@@ -232,6 +239,7 @@ class InventoryCount(Base):
     items_checked = Column(Integer, nullable=False)
     items_changed = Column(Integer, nullable=False)
     items_skipped = Column(Integer, nullable=False)
+    branch = Column(String(20), nullable=False, default="lily", server_default="lily")
     created_at = Column(DateTime(timezone=True), server_default=func.now(), index=True)
 
     lines = relationship("InventoryCountLine", back_populates="count", cascade="all, delete-orphan")

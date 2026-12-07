@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Numeric, Boolean, Date, DateTime
+from sqlalchemy import Column, Integer, String, Numeric, Boolean, Date, DateTime, UniqueConstraint
 from sqlalchemy.sql import func
 from app.db.session import Base
 
@@ -12,9 +12,12 @@ DENOMINATIONS = {
 
 class DailyCashCounter(Base):
     __tablename__ = "daily_cash_counter"
-    
+    # One counter per day per branch (ensure_cash_branch rebuilds older tables).
+    __table_args__ = (UniqueConstraint("date", "branch", name="uq_cash_counter_date_branch"),)
+
     id = Column(Integer, primary_key=True, index=True)
-    date = Column(Date, unique=True, nullable=False)
+    date = Column(Date, nullable=False, index=True)
+    branch = Column(String(20), nullable=False, default="lily", server_default="lily")
     opening_balance = Column(Numeric(10, 2), nullable=False)
     closing_balance = Column(Numeric(10, 2), nullable=True)
     expected_closing = Column(Numeric(10, 2), nullable=True)

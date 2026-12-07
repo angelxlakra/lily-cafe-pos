@@ -364,6 +364,8 @@ class TokenData(BaseModel):
 
     username: Optional[str] = None
     role: Optional[UserRole] = None
+    # "lily" or "mk". Tokens from before branches existed are Lily's.
+    branch: str = "lily"
 
 class HeatmapPoint(BaseModel):
     """Data point for heatmap."""

@@ -21,6 +21,7 @@ class DishCosting(Base):
     yield_units = Column(Numeric(12, 3), nullable=False, default=1)
     target_margin_percent = Column(Numeric(5, 2), nullable=True)
     notes = Column(String(500), nullable=True)
+    branch = Column(String(20), nullable=False, default="lily", server_default="lily")
 
     packaging_mode = Column(String(10), nullable=True)
     packaging_value = Column(Numeric(12, 2), nullable=True)
