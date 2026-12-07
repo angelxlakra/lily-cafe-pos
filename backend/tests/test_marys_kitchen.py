@@ -135,10 +135,14 @@ def test_transfer_send_receive_adjusted(client, lily_item):
     [mk_item] = client.get(f"{INV}/items", headers=MARYS).json()["items"]
     assert (D(mk_item["current_quantity"]), D(mk_item["cost_per_unit"])) == (6, 50)
 
+    # All purchases happen at Lily.
+    assert client.post(f"{INV}/transactions/purchase", headers=MARYS, json={"items": [{"item_id": mk_item["id"], "quantity": 1}]}).status_code == 400
+
     # Mary's sheet shows what it received as its In; Lily's shows the transfer out as used, not wastage.
     mk_sheet = client.get(f"{INV}/purchases", headers=MARYS).json()
     assert sorted(D(p["quantity"]) for p in mk_sheet["purchases"]) == [2, 4]
-    assert D(mk_sheet["total_amount"]) == 4 * 40 + 2 * 50
+    assert sorted(D(p["total_amount"]) for p in mk_sheet["purchases"]) == [100, 160]
+    assert D(mk_sheet["total_amount"]) == 0     # nothing was spent: it came from Lily
     client.post(f"{INV}/transactions/purchase", headers=LILY, json={"items": [{"item_id": lily_item["id"], "quantity": 1, "total_amount": 40}]})
     row = client.get(f"{INV}/purchases", headers=LILY).json()["items"][str(lily_item["id"])]
     assert row["used"] is not None and D(row["used"]) == 7

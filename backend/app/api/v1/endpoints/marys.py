@@ -5,7 +5,7 @@ limited to the request's branch (see app.db.session).
 """
 
 import json
-from datetime import date, datetime
+from datetime import date
 from decimal import Decimal
 from typing import Optional
 
@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from app.api.deps import current_branch, get_current_user, get_db
-from app.core import access
+from app.core import access, business_day
 from app.models.branch_models import DailySales, DailySalesEdit, StockTransfer
 from app.models.inventory_models import InventoryItem, InventoryTransaction, TransactionType
 from app.schemas import TokenData
@@ -167,7 +167,8 @@ def _move(db: Session, item: InventoryItem, change: Decimal, user: str, note: st
     db.add(InventoryTransaction(
         item_id=item.id, transaction_type=TransactionType.TRANSFER, quantity=item.current_quantity - before,
         notes=note, recorded_by=user, previous_quantity=before, new_quantity=item.current_quantity,
-        total_amount=value,
+        # On the sheet: `change` of 1 unit each at the sent rate, worth `value`.
+        total_amount=value, pack_count=None if value is None else change,
     ))
 
 
@@ -251,7 +252,7 @@ def receive_transfer(
     t.status = "received" if received == t.quantity_sent else "adjusted"
     t.receive_note = body.note
     t.received_by = current_user.username
-    t.received_at = datetime.now()
+    t.received_at = business_day.utcnow()
     db.commit()
     price_history.record(db, "typed_price", current_user.username, detail=f"Transfer #{t.id} received")
     return _transfer_out(t)

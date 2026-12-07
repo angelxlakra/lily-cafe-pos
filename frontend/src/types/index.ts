@@ -12,6 +12,8 @@ export type UserRole = 'owner' | 'admin';
 export interface User {
   username: string;
   role: UserRole;
+  /** The login's own branch: "mk" is Mary's Kitchen. */
+  branch?: 'lily' | 'mk';
   authenticated: boolean;
 }
 

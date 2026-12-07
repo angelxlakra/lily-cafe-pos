@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session, selectinload
 from sqlalchemy import case, func, desc, or_
 from decimal import ROUND_HALF_UP, Decimal
 
-from app.db.session import get_db
+from app.db.session import branch_of, get_db
 from app.models.inventory_models import (
     CountLineStatus,
     InventoryCategory,
@@ -629,6 +629,8 @@ def record_purchase(
     stored. Buying and paying are one event — there is no credit, so the total
     is complete. The vendor is optional and never blocks a purchase.
     """
+    if branch_of(db) != "lily":
+        raise HTTPException(status_code=400, detail="All purchases happen at Lily Cafe; Mary's Kitchen gets stock by transfer.")
     for line in purchase.items:
         if line.quantity <= 0:
             raise HTTPException(status_code=400, detail="Quantity must be positive")
@@ -723,11 +725,13 @@ def get_purchases(
         .order_by(InventoryTransaction.id)
         .all()
     )
+    bought = [t for t in rows if t.transaction_type == TransactionType.PURCHASE]
     return {
         "business_date": day,
         "purchases": [_purchase_dict(t) for t in rows],
-        "total_amount": sum((t.total_amount for t in rows if t.total_amount is not None), Decimal(0)),
-        "unpriced": sum(1 for t in rows if t.total_amount is None),
+        # Money spent: purchases only. Stock received from Lily cost Mary's nothing in cash.
+        "total_amount": sum((t.total_amount for t in bought if t.total_amount is not None), Decimal(0)),
+        "unpriced": sum(1 for t in bought if t.total_amount is None),
         "items": _day_columns(db, day, rows),
         "editable": day == today,
         "edit_history": _edit_history(db, day),

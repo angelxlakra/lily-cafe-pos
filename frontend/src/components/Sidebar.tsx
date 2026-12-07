@@ -1,5 +1,6 @@
 import { NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
+import { currentBranch, pickBranch, tokenClaims } from "../api/client";
 import { ThemeToggle } from "./ThemeToggle";
 import { useSidebar } from "../context/SidebarContext";
 import {
@@ -15,6 +16,8 @@ import type { ReactNode } from "react";
 export default function Sidebar() {
   const navigate = useNavigate();
   const { logout, role } = useAuth();
+  // Mary's Kitchen takes no orders here: no order, menu or waiter screens.
+  const marys = tokenClaims().branch === "mk";
   const { isCollapsed, toggleCollapse, isMobileOpen, setMobileOpen } = useSidebar();
 
   const handleLogout = () => {
@@ -59,7 +62,7 @@ export default function Sidebar() {
              {!isCollapsed && (
                <div className="flex-1 text-left min-w-0 animate-[fade-in_150ms_var(--ease-settle)_150ms_backwards]">
                  <span className="block font-heading text-xl tracking-[0.18em] leading-tight truncate">
-                   Lily Cafe
+                   {marys ? "Mary's Kitchen" : "Lily Cafe"}
                  </span>
                  <span className="block text-[0.6875rem] uppercase tracking-[0.25em] text-cream/80 mt-1 truncate">
                    Admin Portal
@@ -89,20 +92,39 @@ export default function Sidebar() {
 
         {/* Navigation Links */}
         <nav className="flex-1 px-4 py-6 space-y-2 overflow-y-auto overflow-x-hidden">
-          <NavItem
-            to="/admin/active-orders"
-            icon={<ActiveOrdersIcon />}
-            label="Active Orders"
-            onClick={handleCloseMobile}
-            isCollapsed={isCollapsed}
-          />
-          <NavItem
-            to="/admin/order-history"
-            icon={<OrderHistoryIcon />}
-            label="Order History"
-            onClick={handleCloseMobile}
-            isCollapsed={isCollapsed}
-          />
+          {role === "owner" && !isCollapsed && (
+            <div role="group" aria-label="Branch" className="grid grid-cols-2 rounded-lg border border-coffee-light overflow-hidden text-sm mb-4">
+              {([["lily", "Lily Cafe"], ["mk", "Mary's Kitchen"]] as const).map(([b, label]) => (
+                <button
+                  key={b}
+                  type="button"
+                  aria-pressed={currentBranch() === b}
+                  onClick={() => pickBranch(b)}
+                  className={`px-2 py-2 ${currentBranch() === b ? "bg-cream text-coffee-dark font-semibold" : "text-cream hover:bg-coffee-light"}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {!marys && (
+            <NavItem
+              to="/admin/active-orders"
+              icon={<ActiveOrdersIcon />}
+              label="Active Orders"
+              onClick={handleCloseMobile}
+              isCollapsed={isCollapsed}
+            />
+          )}
+          {!marys && (
+            <NavItem
+              to="/admin/order-history"
+              icon={<OrderHistoryIcon />}
+              label="Order History"
+              onClick={handleCloseMobile}
+              isCollapsed={isCollapsed}
+            />
+          )}
           {role === 'owner' && (
             <NavItem
               to="/admin/analytics"
@@ -135,24 +157,28 @@ export default function Sidebar() {
             onClick={handleCloseMobile}
             isCollapsed={isCollapsed}
           />
-          <NavItem
-            to="/admin/menu"
-            icon={<MenuManagementIcon />}
-            label="Menu Management"
-            onClick={handleCloseMobile}
-            isCollapsed={isCollapsed}
-          />
+          {!marys && (
+            <>
+              <NavItem
+                to="/admin/menu"
+                icon={<MenuManagementIcon />}
+                label="Menu Management"
+                onClick={handleCloseMobile}
+                isCollapsed={isCollapsed}
+              />
 
-          {/* Divider */}
-          <div className="border-t border-coffee-light my-4"></div>
+              {/* Divider */}
+              <div className="border-t border-coffee-light my-4"></div>
 
-          <NavItem
-            to="/tables"
-            icon={<WaiterViewIcon />}
-            label="Waiter View"
-            onClick={handleCloseMobile}
-            isCollapsed={isCollapsed}
-          />
+              <NavItem
+                to="/tables"
+                icon={<WaiterViewIcon />}
+                label="Waiter View"
+                onClick={handleCloseMobile}
+                isCollapsed={isCollapsed}
+              />
+            </>
+          )}
         </nav>
 
         {/* Theme Toggle & Logout Section */}
