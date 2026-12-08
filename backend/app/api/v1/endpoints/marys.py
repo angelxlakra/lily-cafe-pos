@@ -198,6 +198,9 @@ def send_transfer(
     item = db.get(InventoryItem, body.item_id)
     if item is None or not item.is_active:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Item not found.")
+    if body.quantity > (item.current_quantity or 0):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            f"Lily has only {item.current_quantity} {item.unit} of {item.name}.")
     t = StockTransfer(
         from_item_id=item.id, name=item.name, unit=item.unit, count_mode=item.count_mode,
         pack_size=item.pack_size, pack_unit=item.pack_unit, category_id=item.category_id, brand=item.brand,
@@ -230,6 +233,18 @@ def receive_transfer(
     if t.status != "sent":
         raise HTTPException(status.HTTP_409_CONFLICT, "This transfer was already received.")
     received = t.quantity_sent if body.quantity is None else body.quantity
+    if received > t.quantity_sent:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            f"Only {t.quantity_sent} {t.unit} was sent; more can't arrive than left Lily.")
+    note = (body.note or "").strip() or None
+    if received != t.quantity_sent and not note:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Say what happened when the quantity is different.")
+    # Claim the transfer atomically, so two receipts at once can't both add stock.
+    claimed = db.query(StockTransfer).filter(StockTransfer.id == t.id, StockTransfer.status == "sent") \
+        .update({"status": "received" if received == t.quantity_sent else "adjusted"}, synchronize_session="fetch")
+    if claimed != 1:
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "This transfer was already received.")
 
     item = db.query(InventoryItem).filter(InventoryItem.source_item_id == t.from_item_id).first()
     if item is None:
@@ -249,8 +264,7 @@ def receive_transfer(
 
     t.to_item_id = item.id
     t.quantity_received = received
-    t.status = "received" if received == t.quantity_sent else "adjusted"
-    t.receive_note = body.note
+    t.receive_note = note
     t.received_by = current_user.username
     t.received_at = business_day.utcnow()
     db.commit()

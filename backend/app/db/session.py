@@ -3,6 +3,8 @@ Database connection and session management for Lily Cafe POS.
 Uses SQLAlchemy with SQLite for local data storage.
 """
 
+from functools import lru_cache
+
 from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import Session, sessionmaker, with_loader_criteria
@@ -47,17 +49,25 @@ def branch_of(session) -> str:
     return session.info.get("branch", "lily")
 
 
-def _branched_classes():
-    return [m.class_ for m in Base.registry.mappers if "branch" in m.columns]
+@lru_cache
+def _branched_classes(n_mappers: int):
+    # Keyed on the mapper count so a model imported later is never left out.
+    return tuple(m.class_ for m in Base.registry.mappers if "branch" in m.columns)
 
 
 @event.listens_for(Session, "do_orm_execute")
 def _filter_by_branch(state):
-    if state.is_select and not state.is_column_load and not state.is_relationship_load:
+    """Scope ORM SELECTs and ORM bulk UPDATE/DELETE (incl. query.update()/delete()) to the branch.
+
+    Raw text() SQL and Core statements on a Connection don't pass through here and are NOT
+    scoped: anything written that way reads or writes every branch.
+    """
+    if (state.is_select and not state.is_column_load and not state.is_relationship_load) \
+            or state.is_update or state.is_delete:
         branch = branch_of(state.session)
         state.statement = state.statement.options(*(
             with_loader_criteria(cls, lambda c: c.branch == branch, include_aliases=True)
-            for cls in _branched_classes()
+            for cls in _branched_classes(len(Base.registry.mappers))
         ))
 
 
@@ -120,8 +130,8 @@ _INVENTORY_ADDED_COLUMNS = {
         "archived_at": "DATETIME",
         "branch": "VARCHAR(20) DEFAULT 'lily' NOT NULL",
     },
-    "inventory_counts": {"branch": "VARCHAR(20) DEFAULT 'lily' NOT NULL",},
-    "dish_costings": {"branch": "VARCHAR(20) DEFAULT 'lily' NOT NULL",},
+    "inventory_counts": {"branch": "VARCHAR(20) DEFAULT 'lily' NOT NULL"},
+    "dish_costings": {"branch": "VARCHAR(20) DEFAULT 'lily' NOT NULL"},
 }
 
 
@@ -264,7 +274,7 @@ def _rebuild(bind, table, fk_check: str | None = None) -> None:
         # Only new breakage counts: orphans from before must not stop the app starting.
         broken = len(conn.exec_driver_sql(fk_check).fetchall()) if fk_check else 0
         if broken > broken_before:
-            raise RuntimeError(f"{name} rebuild broke {broken - broken_before} ingredient links")
+            raise RuntimeError(f"{name} rebuild broke {broken - broken_before} foreign-key links")
         conn.commit()
     except Exception:
         conn.rollback()
@@ -287,7 +297,7 @@ def ensure_cash_branch(bind=None) -> bool:
         return False
     if "branch" in {r[1] for r in _table_info(bind, "daily_cash_counter")}:
         return False
-    _rebuild(bind, DailyCashCounter.__table__)
+    _rebuild(bind, DailyCashCounter.__table__)  # nothing points at this table, so no FK check
     return True
 
 

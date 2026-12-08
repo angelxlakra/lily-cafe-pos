@@ -17,6 +17,8 @@ from app.version import __version__, get_build_info, get_version_info
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Initialize the database and settings cache, then run for the app's life."""
+    from app.core.security import check_login_names
+    check_login_names()
     init_db()
     # Load settings from DB into the in-memory cache.
     # init_db() runs first so the app_settings table is guaranteed to exist.

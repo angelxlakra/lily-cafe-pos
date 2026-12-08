@@ -36,6 +36,10 @@ def current_branch(
 
 
 def lily_only(user: schemas.TokenData | None = Depends(get_optional_user)):
-    """Orders, tables, menu, billing and analytics are Lily Cafe's: a Mary's Kitchen login is refused."""
+    """Orders, tables, menu, billing, settings and analytics are Lily Cafe's: a Mary's Kitchen login is refused.
+
+    No token passes here on purpose: each endpoint keeps its own auth (some are public,
+    the print relay uses an agent key). This only turns away a valid Mary's token.
+    """
     if user and user.branch != "lily":
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Mary's Kitchen has no orders, menu or billing.")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This is Lily Cafe's; a Mary's Kitchen login can't use it.")

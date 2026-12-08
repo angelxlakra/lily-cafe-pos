@@ -251,7 +251,7 @@ def test_migration_refuses_a_copy_that_loses_costings(monkeypatch):
         conn.exec_driver_sql("DELETE FROM dish_costings")  # the copy came out short
 
     monkeypatch.setattr(Index, "create", lose_rows)
-    with pytest.raises(RuntimeError, match="broke 1 ingredient link"):
+    with pytest.raises(RuntimeError, match="broke 1 foreign-key link"):
         ensure_costing_made_items(engine)
     with engine.begin() as c:
         assert c.execute(text("SELECT notes FROM dish_costings")).scalar() == "keep"

@@ -52,7 +52,7 @@ function SendForm() {
             ))}
           </select>
         </label>
-        <label>Quantity{chosen ? ` (${chosen.unit})` : ''}<input required type="number" inputMode="decimal" min={0.01} step={0.01} value={qty} onChange={e => { send.reset(); setQty(e.target.value); }} /></label>
+        <label>Quantity{chosen ? ` (${chosen.unit})` : ''}<input required type="number" inputMode="decimal" min={0.01} max={chosen ? Number(chosen.current_quantity) : undefined} step={0.01} value={qty} onChange={e => { send.reset(); setQty(e.target.value); }} /></label>
         <label>Note<input maxLength={300} value={note} onChange={e => setNote(e.target.value)} placeholder="Sent with Raju" /></label>
       </div>
       {send.isError && <p role="alert" className="err">{describeApiError(send.error)}</p>}
@@ -75,7 +75,7 @@ function ReceiveCell({ t }: { t: Transfer }) {
   });
   return (
     <form className="recv" onSubmit={e => { e.preventDefault(); receive.mutate(); }}>
-      <label>Arrived ({t.unit})<input required type="number" inputMode="decimal" min={0} step={0.01} value={qty} onChange={e => setQty(e.target.value)} /></label>
+      <label>Arrived ({t.unit})<input required type="number" inputMode="decimal" min={0} max={Number(t.quantity_sent)} step={0.01} value={qty} onChange={e => setQty(e.target.value)} /></label>
       {changed && <label>What happened<input required maxLength={300} value={note} onChange={e => setNote(e.target.value)} placeholder="1 kg short" /></label>}
       <button type="submit" className="btn" disabled={receive.isPending}>{receive.isPending ? 'Saving…' : 'Received'}</button>
       {receive.isError && <span role="alert" className="err">{describeApiError(receive.error)}</span>}
