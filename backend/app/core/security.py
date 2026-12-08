@@ -3,6 +3,7 @@ Authentication and authorization for Lily Cafe POS System.
 Handles JWT token generation, password hashing, and admin authentication.
 """
 
+import secrets
 from datetime import datetime, timedelta
 from typing import Optional
 from jose import JWTError, jwt
@@ -125,6 +126,18 @@ def verify_token(token: str) -> schemas.TokenData:
         raise credentials_exception
 
 
+def _same(given: str, expected: str) -> bool:
+    """Constant-time password comparison."""
+    return secrets.compare_digest(given.encode(), expected.encode())
+
+
+def check_login_names() -> None:
+    """Refuse to start if the three logins share a username: branch_for would put Lily's login at Mary's."""
+    names = [settings.OWNER_USERNAME, settings.ADMIN_USERNAME, settings.MK_ADMIN_USERNAME]
+    if len(set(names)) != len(names):
+        raise RuntimeError("OWNER_USERNAME, ADMIN_USERNAME and MK_ADMIN_USERNAME must all differ.")
+
+
 def authenticate_user(username: str, password: str) -> Optional[schemas.UserRole]:
     """
     Authenticate user and return their role.
@@ -138,19 +151,19 @@ def authenticate_user(username: str, password: str) -> Optional[schemas.UserRole
     """
     # Check owner credentials
     if username == settings.OWNER_USERNAME:
-        if password == settings.OWNER_PASSWORD:
+        if _same(password, settings.OWNER_PASSWORD):
             return schemas.UserRole.OWNER
         return None
 
     # Check admin credentials
     if username == settings.ADMIN_USERNAME:
-        if password == settings.ADMIN_PASSWORD:
+        if _same(password, settings.ADMIN_PASSWORD):
             return schemas.UserRole.ADMIN
         return None
 
     # Mary's Kitchen admin; refused while no password is configured.
     if username == settings.MK_ADMIN_USERNAME and settings.MK_ADMIN_PASSWORD:
-        if password == settings.MK_ADMIN_PASSWORD:
+        if _same(password, settings.MK_ADMIN_PASSWORD):
             return schemas.UserRole.ADMIN
         return None
 

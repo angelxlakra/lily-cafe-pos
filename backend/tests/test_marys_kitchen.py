@@ -207,3 +207,78 @@ def test_each_branch_has_its_own_cash_counter(client):
     assert today["cash_payments_total"] == 600
     lily = client.get("/api/v1/cash-counter/today", headers=LILY).json()
     assert lily["cash_payments_total"] == 0
+
+
+# --- fail closed -----------------------------------------------------------------
+
+LILY_ONLY_GETS = ["/api/v1/orders", "/api/v1/menu", "/api/v1/admin/stats", "/api/v1/config",
+                  "/api/v1/settings", "/api/v1/ask/digest", "/api/v1/print-jobs/status",
+                  "/api/v1/analytics/revenue"]
+
+
+@pytest.mark.parametrize("path", LILY_ONLY_GETS)
+def test_mk_admin_is_refused_every_lily_only_router(client, path):
+    assert client.get(path, headers=MARYS).status_code == 403
+
+
+def test_every_router_declares_a_branch_scope():
+    """Every endpoint module is mounted with a scope; only login and categories go unguarded."""
+    import pkgutil
+    from app.api.v1 import endpoints
+    from app.api.v1.router import _ROUTERS
+    mounted = {m.__name__.rsplit(".", 1)[1]: scope for m, _, _, scope in _ROUTERS}
+    modules = {n for _, n, _ in pkgutil.iter_modules(endpoints.__path__)
+               if hasattr(__import__(f"app.api.v1.endpoints.{n}", fromlist=["router"]), "router")}
+    assert set(mounted) == modules
+    assert {n for n, s in mounted.items() if s == "shared"} == {"auth", "categories"}
+
+
+def test_db_get_does_not_cross_branches(client, lily_item, test_db):
+    test_db.info["branch"] = "mk"
+    assert test_db.get(InventoryItem, lily_item["id"]) is None
+    assert client.get(f"{INV}/items/{lily_item['id']}", headers=OWNER_AT_MK).status_code == 404
+
+
+def test_bulk_update_and_delete_stay_in_branch(client, lily_item, test_db):
+    from sqlalchemy import delete, update
+    test_db.info["branch"] = "mk"
+    assert test_db.execute(update(InventoryItem).values(min_threshold=99)).rowcount == 0
+    assert test_db.query(InventoryItem).filter(InventoryItem.id == lily_item["id"]).delete() == 0
+    assert test_db.execute(delete(InventoryItem)).rowcount == 0
+    test_db.commit()
+    test_db.info["branch"] = "lily"
+    assert test_db.get(InventoryItem, lily_item["id"]).min_threshold != 99
+
+
+def test_login_names_must_differ(monkeypatch):
+    from app.core.config import settings
+    from app.core.security import check_login_names
+    check_login_names()
+    monkeypatch.setattr(settings, "MK_ADMIN_USERNAME", settings.ADMIN_USERNAME)
+    with pytest.raises(RuntimeError, match="must all differ"):
+        check_login_names()
+
+
+# --- transfer guards ----------------------------------------------------------------
+
+def test_transfer_quantity_guards(client, lily_item):
+    assert client.post(f"{MK}/transfers", headers=LILY, json={"item_id": lily_item["id"], "quantity": 21}).status_code == 422
+    t = client.post(f"{MK}/transfers", headers=LILY, json={"item_id": lily_item["id"], "quantity": 5}).json()
+    rcv = f"{MK}/transfers/{t['id']}/receive"
+    assert client.post(rcv, headers=MARYS, json={"quantity": 6, "note": "extra"}).status_code == 422
+    assert client.post(rcv, headers=MARYS, json={"quantity": 4}).status_code == 422
+    assert client.post(rcv, headers=MARYS, json={"quantity": 4, "note": "  "}).status_code == 422
+    assert client.post(rcv, headers=MARYS, json={"quantity": 4, "note": "1 short"}).status_code == 200
+    assert client.post(rcv, headers=MARYS, json={}).status_code == 409
+    [mk_item] = client.get(f"{INV}/items", headers=MARYS).json()["items"]
+    assert D(mk_item["current_quantity"]) == 4
+
+
+def test_sales_edit_history_refuses_update_too(client, test_db):
+    day = access.business_today().isoformat()
+    client.put(f"{MK}/sales/{day}", headers=MARYS, json={"orders": 1, "cash": 1, "upi": 0, "card": 0})
+    client.put(f"{MK}/sales/{day}", headers=MARYS, json={"orders": 2, "cash": 1, "upi": 0, "card": 0, "reason": "late"})
+    from sqlalchemy import text
+    with pytest.raises(Exception, match="append-only"):
+        test_db.execute(text("UPDATE daily_sales_edits SET reason = 'x'"))
+    test_db.rollback()
