@@ -43,7 +43,7 @@ const shiftDay = (date: string, days: number) => {
 
 export default function DailySheetPage() {
   const queryClient = useQueryClient();
-  const { isOwner } = useAuth();
+  const { isOwner, branch } = useAuth();
   const [params, setParams] = useSearchParams();
   // Today is the server's (the count night runs to 04:00, so it can be the local yesterday).
   // The no-date response carries it; the same query is today's sheet for admin.
@@ -283,7 +283,8 @@ export default function DailySheetPage() {
 
       {dayQuery.isError && <p role="alert" className="err">{describeApiError(dayQuery.error)}</p>}
 
-      {editable && (
+      {editable && branch === 'mk' && <p className="muted">Mary's Kitchen buys nothing itself: stock comes from Lily Cafe on the Transfers page, and shows here as the day's In.</p>}
+      {editable && branch !== 'mk' && (
         <form className="ops-line" aria-label="New line" onSubmit={e => { e.preventDefault(); submit(); }}>
           <div className="ops-pick item">
             <label>
@@ -666,6 +667,9 @@ function SheetRow({ purchase, brand, presence, columns, editable, cols, onSaved 
   onSaved: () => void;
 }) {
   const { unitQty, rate, count } = lineColumns(purchase.quantity, purchase.total_amount, purchase.pack_count, purchase.unit);
+  // Stock received from Lily: its quantity is confirmed on the Transfers page, not here.
+  const transfer = purchase.transaction_type === 'TRANSFER';
+  const lineEditable = editable && !transfer;
   const { label, factor } = entryUnit(purchase.unit);
   const [error, setError] = useState<string | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -725,7 +729,7 @@ function SheetRow({ purchase, brand, presence, columns, editable, cols, onSaved 
 
   const numberCell = (field: keyof Draft, ariaLabel: string, positive: boolean, disabled = false) => {
     const value = disabled ? null : draft?.[field] ?? saved[field] ?? null;
-    return editable && !disabled
+    return lineEditable && !disabled
       ? <CellInput value={value} ariaLabel={`${purchase.item_name} ${ariaLabel}`} onCommit={n => (!positive || n > 0) && hold(field, n)} />
       : (value == null ? '—' : trim(value));
   };
@@ -745,6 +749,7 @@ function SheetRow({ purchase, brand, presence, columns, editable, cols, onSaved 
       <td>
         <b>{purchase.item_name}</b>
         {purchase.price_status === 'pending' && <> <span className="pill warn">awaiting approval</span></>}
+        {transfer && <> <span className="pill">from Lily Cafe</span></>}
         {(purchase.vendor_name || purchase.notes) && <span className="src">{[purchase.vendor_name, purchase.notes].filter(Boolean).join(' · ')}</span>}
         {error && !asking && <span role="alert" className="err">{error}</span>}
       </td>
@@ -780,10 +785,10 @@ function SheetRow({ purchase, brand, presence, columns, editable, cols, onSaved 
       )}
       {editable && (
         <td>
-          <button
+          {lineEditable && <button
             type="button" className="icon-btn" aria-label={`Remove ${purchase.item_name}`}
             onClick={() => { setDraft(null); setConfirmRemove(true); }}
-          >✕</button>
+          >✕</button>}
         </td>
       )}
     </tr>

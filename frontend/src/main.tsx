@@ -36,6 +36,9 @@ import AttendancePage from './ops/AttendancePage.tsx'
 import StaffPage from './ops/StaffPage.tsx'
 import PayPage from './ops/PayPage.tsx'
 import WastePage from './ops/WastePage.tsx'
+import TransfersPage from './ops/TransfersPage.tsx'
+import SalesPage from './ops/SalesPage.tsx'
+import { homePath, tokenClaims } from './api/client'
 import { legacyInventoryPath } from './utils/legacyInventory.ts'
 import { useAuth } from './hooks/useAuth'
 import './index.css'
@@ -67,6 +70,11 @@ const queryClient = new QueryClient({
   },
 })
 
+/** The waiter screens are Lily's floor: a Mary's Kitchen login takes no orders. */
+function LilyFloor({ children }: { children: React.ReactNode }) {
+  return tokenClaims().branch === 'mk' ? <Navigate to={homePath()} replace /> : <>{children}</>
+}
+
 function LegacyInventoryRedirect() {
   const [params] = useSearchParams()
   const { isOwner, isCheckingAuth } = useAuth()
@@ -91,9 +99,9 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
             <Route path="/" element={<Navigate to="/tables" replace />} />
 
             {/* Waiter Interface Routes */}
-            <Route path="/tables" element={<TablesPage />} />
-            <Route path="/order/:tableNumber" element={<OrderPage />} />
-            <Route path="/active-orders" element={<ActiveOrdersPage />} />
+            <Route path="/tables" element={<LilyFloor><TablesPage /></LilyFloor>} />
+            <Route path="/order/:tableNumber" element={<LilyFloor><OrderPage /></LilyFloor>} />
+            <Route path="/active-orders" element={<LilyFloor><ActiveOrdersPage /></LilyFloor>} />
 
             {/* Admin Authentication */}
             <Route path="/login" element={<LoginPage />} />
@@ -109,7 +117,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
               <Route
                 path="/admin/active-orders"
                 element={
-                  <ProtectedRoute>
+                  <ProtectedRoute lilyOnly>
                     <AdminActiveOrdersPage />
                   </ProtectedRoute>
                 }
@@ -117,7 +125,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
               <Route
                 path="/admin/menu"
                 element={
-                  <ProtectedRoute>
+                  <ProtectedRoute lilyOnly>
                     <MenuManagementPage />
                   </ProtectedRoute>
                 }
@@ -125,7 +133,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
               <Route
                 path="/admin/order-history"
                 element={
-                  <ProtectedRoute>
+                  <ProtectedRoute lilyOnly>
                     <OrderHistoryPage />
                   </ProtectedRoute>
                 }
@@ -172,6 +180,8 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
               <Route path="staff" element={<ProtectedRoute requiredRole="owner"><StaffPage /></ProtectedRoute>} />
               <Route path="pay" element={<ProtectedRoute requiredRole="owner"><PayPage /></ProtectedRoute>} />
               <Route path="waste" element={<WastePage />} />
+              <Route path="transfers" element={<TransfersPage />} />
+              <Route path="sales" element={<SalesPage />} />
               <Route path="vendors" element={<ProtectedRoute requiredRole="owner"><VendorsPage /></ProtectedRoute>} />
             </Route>
 

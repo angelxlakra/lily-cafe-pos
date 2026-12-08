@@ -152,6 +152,8 @@ export interface Purchase {
   created_at: string;
   /** Whether the owner has approved this line's price: pending ones don't move the item's price yet. */
   price_status?: 'approved' | 'pending' | 'rejected';
+  /** PURCHASE, or TRANSFER for stock Mary's received from Lily. */
+  transaction_type?: string;
 }
 
 /** The owners' columns for one item on a day's sheet, in the item's unit. Null = not worked out. */

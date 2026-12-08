@@ -3,10 +3,10 @@ from datetime import date, timedelta
 from typing import List, Optional
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session, selectinload
-from sqlalchemy import case, func, desc
+from sqlalchemy import case, func, desc, or_
 from decimal import ROUND_HALF_UP, Decimal
 
-from app.db.session import get_db
+from app.db.session import branch_of, get_db
 from app.models.inventory_models import (
     CountLineStatus,
     InventoryCategory,
@@ -629,6 +629,8 @@ def record_purchase(
     stored. Buying and paying are one event — there is no credit, so the total
     is complete. The vendor is optional and never blocks a purchase.
     """
+    if branch_of(db) != "lily":
+        raise HTTPException(status_code=400, detail="All purchases happen at Lily Cafe; Mary's Kitchen gets stock by transfer.")
     for line in purchase.items:
         if line.quantity <= 0:
             raise HTTPException(status_code=400, detail="Quantity must be positive")
@@ -712,18 +714,24 @@ def get_purchases(
     rows = (
         db.query(InventoryTransaction)
         .filter(
-            InventoryTransaction.transaction_type == TransactionType.PURCHASE,
+            # Mary's buys nothing: what it received from Lily is its In.
+            or_(
+                InventoryTransaction.transaction_type == TransactionType.PURCHASE,
+                (InventoryTransaction.transaction_type == TransactionType.TRANSFER) & (InventoryTransaction.quantity > 0),
+            ),
             InventoryTransaction.created_at >= night_utc_bounds(day)[0],
             InventoryTransaction.created_at < night_utc_bounds(day)[1],
         )
         .order_by(InventoryTransaction.id)
         .all()
     )
+    bought = [t for t in rows if t.transaction_type == TransactionType.PURCHASE]
     return {
         "business_date": day,
         "purchases": [_purchase_dict(t) for t in rows],
-        "total_amount": sum((t.total_amount for t in rows if t.total_amount is not None), Decimal(0)),
-        "unpriced": sum(1 for t in rows if t.total_amount is None),
+        # Money spent: purchases only. Stock received from Lily cost Mary's nothing in cash.
+        "total_amount": sum((t.total_amount for t in bought if t.total_amount is not None), Decimal(0)),
+        "unpriced": sum(1 for t in bought if t.total_amount is None),
         "items": _day_columns(db, day, rows),
         "editable": day == today,
         "edit_history": _edit_history(db, day),
@@ -774,9 +782,10 @@ def _day_columns(db: Session, day: date, rows: List[InventoryTransaction]) -> di
     """
     items = {t.item_id: t.item for t in rows}
     used = usage.used_on(db, day, items.values())
-    # Batches made that night take their ingredients out too.
-    for item_id, out in batch_out(db, day, items).items():
-        used[item_id] = (used[item_id] or Decimal(0)) + out
+    # Batches made that night take their ingredients out too, and so does stock sent to Mary's.
+    for kind in (TransactionType.BATCH, TransactionType.TRANSFER):
+        for item_id, out in batch_out(db, day, items, kind).items():
+            used[item_id] = (used[item_id] or Decimal(0)) + out
     start, _ = night_utc_bounds(day)
     count = (
         db.query(InventoryCount).filter(InventoryCount.business_date == day)

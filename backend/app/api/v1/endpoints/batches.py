@@ -132,13 +132,13 @@ def list_batches(
     return [_batch_dict(b) for b in rows]
 
 
-def batch_out(db: Session, day: date, item_ids) -> dict[int, Decimal]:
-    """What batches took out of each item over one count night, from the stored moves."""
+def batch_out(db: Session, day: date, item_ids, kind: TransactionType = TransactionType.BATCH) -> dict[int, Decimal]:
+    """What batches (or moves of another `kind`) took out of each item over one count night."""
     start, end = night_utc_bounds(day)
     rows = (
         db.query(InventoryTransaction.item_id, InventoryTransaction.quantity)
         .filter(
-            InventoryTransaction.transaction_type == TransactionType.BATCH,
+            InventoryTransaction.transaction_type == kind,
             InventoryTransaction.quantity < 0,
             InventoryTransaction.item_id.in_(list(item_ids)),
             InventoryTransaction.created_at >= start,

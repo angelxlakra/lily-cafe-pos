@@ -6,7 +6,7 @@ from fastapi import APIRouter , Depends, HTTPException, status
 from sqlalchemy.orm import Session, object_session
 
 from app.api.deps import get_current_owner
-from app.db.session import get_db
+from app.db.session import branch_of, get_db
 from app.models.costing_models import OVERHEAD_KINDS, DishCosting, DishCostingIngredient
 from app.core.business_day import utcnow
 from app.models.inventory_models import InventoryItem
@@ -460,6 +460,9 @@ def _record_recipe(db: Session, costing: DishCosting, data, user: TokenData, det
 @router.post("", response_model=costing_schemas.DishCostingOut, status_code=status.HTTP_201_CREATED)
 def create_costing(data: costing_schemas.DishCostingIn, db: Session = Depends(get_db), current_user: TokenData=_OWNER):
     # Create a dish costing.
+    if data.menu_item_id is not None and branch_of(db) != "lily":
+        # Menu dishes are Lily's (one costing per dish); Mary's costs its made items.
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Mary's Kitchen has no menu dishes to cost yet.")
     menu_item, costing, ingredient_rows = _prepare(db, data)
 
     # Validating the calculation before writing to DB

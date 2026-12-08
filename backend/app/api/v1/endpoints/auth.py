@@ -44,7 +44,11 @@ def login(login_data: schemas.LoginRequest, request: Request):
 
     # Create token with role included
     access_token = security.create_access_token(
-        data={"sub": login_data.username, "role": user_role.value},
+        data={
+            "sub": login_data.username,
+            "role": user_role.value,
+            "branch": security.branch_for(login_data.username),
+        },
         expires_delta=timedelta(hours=settings_store.get_int("app.token_expiry_hours", 24)),
     )
 
@@ -57,5 +61,6 @@ def verify_token(current_user: schemas.TokenData = Depends(get_current_user)):
     return {
         "username": current_user.username,
         "role": current_user.role.value,
+        "branch": current_user.branch,
         "authenticated": True
     }

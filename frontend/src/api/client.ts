@@ -91,6 +91,60 @@ export const removeAuthToken = (): void => {
 };
 
 // ========================================
+// Branch: Lily Cafe or Mary's Kitchen
+// ========================================
+
+export type Branch = "lily" | "mk";
+const BRANCH_KEY = "lily_cafe_branch";
+
+/** What the stored token says, read without a request: role and branch (Lily when unknown). */
+export const tokenClaims = (): { role: string | null; branch: Branch } => {
+  try {
+    const payload = getAuthToken()!.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const claims = JSON.parse(atob(payload));
+    return { role: claims.role ?? null, branch: claims.branch === "mk" ? "mk" : "lily" };
+  } catch {
+    return { role: null, branch: "lily" };
+  }
+};
+
+/** Where a login lands: Mary's Kitchen takes no orders, so it starts on its inventory. */
+export const homePath = (): string =>
+  tokenClaims().branch === "mk" ? "/admin/ops/inventory" : "/admin/active-orders";
+
+/** The branch the owner picked with the Lily / Mary's switch; null until they pick one. */
+export const getChosenBranch = (): Branch | null => {
+  try {
+    const b = localStorage.getItem(BRANCH_KEY);
+    return b === "lily" || b === "mk" ? b : null;
+  } catch {
+    return null;
+  }
+};
+
+export const setChosenBranch = (branch: Branch | null): void => {
+  try {
+    if (branch) localStorage.setItem(BRANCH_KEY, branch);
+    else localStorage.removeItem(BRANCH_KEY);
+  } catch {
+    // Private mode: the switch lasts until reload.
+  }
+};
+
+/** The owner's Lily / Mary's switch. Reloads, since cached data belongs to the old branch. */
+export const pickBranch = (branch: Branch): void => {
+  if (branch === currentBranch()) return;
+  setChosenBranch(branch);
+  window.location.reload();
+};
+
+/** The branch every request works in: the owner's choice, else the login's own. */
+export const currentBranch = (): Branch => {
+  const { role, branch } = tokenClaims();
+  return role === "owner" ? getChosenBranch() ?? branch : branch;
+};
+
+// ========================================
 // Request Interceptor
 // ========================================
 
@@ -100,6 +154,8 @@ apiClient.interceptors.request.use(
     const token = getAuthToken();
     if (token && config.headers) {
       config.headers.Authorization = `Bearer ${token}`;
+      // Only the owner may name a branch; anyone else is held to their login's.
+      if (tokenClaims().role === "owner") config.headers["X-Branch"] = currentBranch();
     }
     return config;
   },
@@ -159,6 +215,7 @@ export const authApi = {
    */
   logout: (): void => {
     removeAuthToken();
+    setChosenBranch(null);
     // Only on a real sign-out, not an expired token: the owner's unsaved recipe survives a re-login.
     clearCostingDrafts();
   },

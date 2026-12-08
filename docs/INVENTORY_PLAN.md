@@ -257,7 +257,12 @@ The Lily pieces don't filter or switch on it; Mary's Kitchen adds the token clai
      recipe yield). Ingredients out per the recipe, actual yield in. Admin and owner.
    - Shows on the day's sheet; a yield under the recipe's reads as a yield loss. Closes the
      "nothing records made a batch" known gap.
-7. **Mary's Kitchen (second branch).** Status: waits for 1–6 to merge.
+7. **Mary's Kitchen (second branch).** Status: built (2026-12-07), PR to `pre-release`. Every
+   branched table carries `branch` (existing rows are Lily's); one session listener filters every
+   query by the request's branch, so new screens get isolation for free. Mary's cash counter takes
+   its cash from the day's sales record. Purchases and menu-dish costings are refused at Mary's.
+   Open: Mary's own dishes and their costing (the costing overview at Mary's still lists Lily's
+   menu); a Mary's item whose unit is changed isn't converted on the next transfer.
    - Login decides branch: `lily_admin` → Lily, `mk_admin` → Mary's. One owner login sees both,
      with a Lily / Mary's switch.
    - Mary's: inventory and count, recipes and costing, waste log, vendors, staff and attendance,
