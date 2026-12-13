@@ -186,10 +186,12 @@ export default function CountPage() {
           <p>Saved at {formatTime(at)} by {count.counted_by}.</p>
           <p><b>{count.items_checked} checked · {count.items_changed} changed · {count.items_skipped} not counted</b></p>
           {count.emailed && <p className="muted">A report is on its way to the owner by email.</p>}
-          {/* Low stock exists to drive ordering: the count ends on the order messages. */}
-          <button type="button" onClick={() => navigate('/admin/ops/order')} className="btn">
-            Send tonight's order
-          </button>
+          {/* Low stock exists to drive ordering: the count ends on the order messages. Mary's buys nothing itself. */}
+          {branch !== 'mk' && (
+            <button type="button" onClick={() => navigate('/admin/ops/order')} className="btn">
+              Send tonight's order
+            </button>
+          )}
           <button type="button" onClick={() => navigate('/admin/ops/inventory')} className="btn ghost">
             Done
           </button>

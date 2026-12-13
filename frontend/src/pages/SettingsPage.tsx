@@ -168,7 +168,7 @@ export default function SettingsPage() {
       {/* Page header */}
       <div className="flex items-center gap-3">
         <Gear size={28} weight="duotone" className="text-coffee-brown" />
-        <h1 className="font-heading text-2xl text-coffee-brown">Settings</h1>
+        <h1 className="font-heading text-2xl text-coffee-brown">Cafe settings</h1>
       </div>
 
       {/* Restaurant Info */}

@@ -145,7 +145,7 @@ See [scripts/README.md](scripts/README.md) for the full set.
    CORS_ORIGINS=http://localhost:5173,http://192.168.1.100:5173
    ```
 
-3. Open `http://192.168.1.100:5173` on the phone.
+3. On the phone, open `http://192.168.1.100:5173/tables` for the waiter screens. The bare address opens the admin login.
 
 ## Development Commands
 

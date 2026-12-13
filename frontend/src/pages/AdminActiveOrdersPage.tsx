@@ -6,7 +6,6 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { ClipboardText } from '@phosphor-icons/react';
-import { useSidebar } from '../context/SidebarContext';
 import { 
   useActiveOrders, 
   useCancelOrder, 
@@ -32,7 +31,6 @@ export default function AdminActiveOrdersPage() {
   const [cancelReason, setCancelReason] = useState('');
   const [serveModalData, setServeModalData] = useState<{ item: OrderItem; orderId: number } | null>(null);
   const [editModalData, setEditModalData] = useState<{ item: OrderItem; orderId: number } | null>(null);
-  const { setMobileOpen } = useSidebar();
 
   const cancelMutation = useCancelOrder();
   const updateServedMutation = useUpdateItemServedStatus();
@@ -105,18 +103,8 @@ export default function AdminActiveOrdersPage() {
         {/* Header */}
         <header className="bg-off-white border-b border-neutral-border p-4 md:p-6">
           <div className="flex items-center gap-4">
-            {/* Hamburger Menu Button */}
-            <button
-              onClick={() => setMobileOpen(true)}
-              className="lg:hidden w-10 h-10 flex items-center justify-center rounded-lg bg-coffee-brown text-cream hover:bg-coffee-dark transition-colors"
-              aria-label="Open menu"
-            >
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-              </svg>
-            </button>
             <div className="flex-1">
-              <h1 className="font-heading heading-section text-neutral-text-dark">Active Orders</h1>
+              <h1 className="font-heading heading-section text-neutral-text-dark">Active orders</h1>
               <p className="text-sm text-muted mt-1">
                 Manage ongoing orders, generate bills, and process payments
               </p>

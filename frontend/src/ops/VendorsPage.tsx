@@ -50,7 +50,7 @@ export default function VendorsPage() {
       <div className="top">
         <div>
           <h1>Vendors</h1>
-          <p className="muted">Who you buy from, and the message each one gets from the Order page.</p>
+          <p className="muted">Who you buy from, and the message each one gets from Vendor orders.</p>
         </div>
         {editing !== 'new' && <button type="button" className="btn" onClick={() => setEditing('new')}>Add vendor</button>}
       </div>
@@ -85,7 +85,7 @@ export default function VendorsPage() {
       <OpsConfirm
         open={deleting !== null}
         title={`Delete ${deleting?.name}?`}
-        message="Past purchases keep the name. Items bought from them go back to Unassigned on the Order page. Typing the name again on the daily sheet brings them back."
+        message="Past purchases keep the name. Items bought from them go back to Unassigned in Vendor orders. Typing the name again on the daily sheet brings them back."
         confirmText="Delete vendor"
         cancelText="Keep"
         onClose={() => setDeleting(null)}

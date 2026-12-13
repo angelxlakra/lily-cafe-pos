@@ -4,7 +4,6 @@
 // ========================================
 
 import { useState, useMemo } from 'react';
-import { useSidebar } from '../context/SidebarContext';
 import EmptyState from '../components/EmptyState';
 import DatePickerWithQuickFilters from '../components/DatePickerWithQuickFilters';
 import SortableTableHeader from '../components/SortableTableHeader';
@@ -36,7 +35,6 @@ export default function OrderHistoryPage() {
   const [cancelOrderId, setCancelOrderId] = useState<number | null>(null);
   const [cancelReason, setCancelReason] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'paid' | 'canceled'>('all');
-  const { setMobileOpen } = useSidebar();
 
   // Only the owner may look at previous days or correct an order after the
   // bill has been generated. The backend enforces this too; the UI just
@@ -280,19 +278,9 @@ export default function OrderHistoryPage() {
         {/* Header */}
         <header className="bg-off-white border-b border-neutral-border p-4 md:p-6">
           <div className="flex items-center gap-4 mb-4">
-            {/* Hamburger Menu Button */}
-            <button
-              onClick={() => setMobileOpen(true)}
-              className="lg:hidden w-10 h-10 flex items-center justify-center rounded-lg bg-coffee-brown text-cream hover:bg-coffee-dark transition-colors"
-              aria-label="Open menu"
-            >
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-              </svg>
-            </button>
             <div className="flex-1">
               <h1 className="font-heading heading-section text-neutral-text-dark">
-                Order History
+                Order history
               </h1>
               <p className="text-sm text-muted dark:text-neutral-text-light mt-1">
                 View past orders and daily sales

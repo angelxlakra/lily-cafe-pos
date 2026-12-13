@@ -4,7 +4,6 @@
 // ========================================
 
 import { useState, useMemo } from 'react';
-import { useSidebar } from '../context/SidebarContext';
 import MenuItemForm from '../components/MenuItemForm';
 import EmptyState from '../components/EmptyState';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -24,7 +23,6 @@ import { ForkKnife } from '@phosphor-icons/react';
 export default function MenuManagementPage() {
   const { data: menuItems, isLoading, error } = useMenuItems();
   const deleteMutation = useDeleteMenuItem();
-  const { setMobileOpen } = useSidebar();
 
   // Menu changes are owner-only: prices and items drive every future bill,
   // so the reception admin gets a read-only view. Enforced on the API too.
@@ -146,19 +144,9 @@ export default function MenuManagementPage() {
         {/* Header */}
         <header className="bg-off-white border-b border-neutral-border p-4 md:p-6 flex-shrink-0">
           <div className="flex flex-wrap items-center gap-3 md:gap-4 mb-4">
-            {/* Hamburger Menu Button */}
-            <button
-              onClick={() => setMobileOpen(true)}
-              className="lg:hidden w-10 h-10 flex items-center justify-center rounded-lg bg-coffee-brown text-cream hover:bg-coffee-dark transition-colors"
-              aria-label="Open menu"
-            >
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-              </svg>
-            </button>
             <div className="flex-1">
               <h1 className="font-heading heading-section text-neutral-text-dark">
-                Menu Management
+                Menu
               </h1>
               <p className="text-sm text-muted mt-1">
                 {isOwner ? 'Add, edit and cost menu items' : 'Cafe menu and prices'}

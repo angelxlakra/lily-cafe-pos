@@ -44,7 +44,7 @@ export default function OrderPage() {
   return (
     <div className="ops-order">
       <div>
-        <h1>Tonight's orders</h1>
+        <h1>Vendor orders</h1>
         <p>
           {lowCount === 0
             ? 'Nothing is low. Every item is above its alert level.'
@@ -134,7 +134,7 @@ function VendorOrder({ group, isOwner, quantities, left, onQuantity, onToggle, o
               <p className="muted">
                 No usual vendor set.{' '}
                 {isOwner && (
-                  <button type="button" onClick={onSetUpVendors} className="linkish">Set vendors in Setup</button>
+                  <button type="button" onClick={onSetUpVendors} className="linkish">Set vendors in Items and categories</button>
                 )}
               </p>
             )}

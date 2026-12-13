@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import LoadingSpinner from '../components/LoadingSpinner';
+import { currentBranch, tokenClaims } from '../api/client';
 import { useAuth } from '../hooks/useAuth';
 import { describeApiError } from '../utils/apiError';
 import { localDate } from '../utils/formatDateTime';
@@ -14,7 +15,30 @@ import {
   useMarkDay, useSaveDay, type Status,
 } from './attendanceApi';
 
-type Draft = Record<number, { status: Status | null; overtime_hours: string }>;
+type Mark = { status: Status | null; overtime_hours: string };
+type Draft = Record<number, Mark>;
+
+const differs = (mark: Mark, saved: { status: Status | null; overtime_hours: string | number }) =>
+  mark.status !== saved.status || Number(mark.overtime_hours || 0) !== Number(saved.overtime_hours);
+
+// Unsaved marks outlive leaving the page: the menu is one tap away from Save.
+// Kept per role too, since an admin can't save an owner's marks.
+const draftKey = (day: string) => `attendance-draft:${tokenClaims().role}:${currentBranch()}:${day}`;
+const readDraft = (day: string): Draft => {
+  try {
+    return JSON.parse(sessionStorage.getItem(draftKey(day)) ?? '{}');
+  } catch {
+    return {};
+  }
+};
+const writeDraft = (day: string, marks: Draft | null) => {
+  try {
+    if (marks) sessionStorage.setItem(draftKey(day), JSON.stringify(marks));
+    else sessionStorage.removeItem(draftKey(day));
+  } catch {
+    // Storage off: marks last until the page is left.
+  }
+};
 
 const shiftDay = (date: string, days: number) => {
   const d = new Date(`${date}T00:00`);
@@ -33,31 +57,43 @@ export default function AttendancePage() {
   const [draft, setDraft] = useState<Draft>({});
   const allowedStatuses = isOwner ? OWNER_STATUSES : ADMIN_STATUSES;
 
-  // A fresh day (or a reload after saving) starts from what the server has.
+  // A fresh day (or a reload after saving) starts from what the server has, plus any marks not saved yet.
   useEffect(() => {
     if (query.data) {
-      setDraft(Object.fromEntries(query.data.rows.map(r => [r.staff_id, { status: r.status, overtime_hours: String(Number(r.overtime_hours)) }])));
+      // Only marks that still differ: one already saved must not come back over a later correction.
+      const stored = readDraft(day);
+      const kept: Draft = Object.fromEntries(query.data.rows
+        .filter(r => !r.locked && stored[r.staff_id] && differs(stored[r.staff_id], r))
+        .map(r => [r.staff_id, stored[r.staff_id]]));
+      writeDraft(day, Object.keys(kept).length ? kept : null);
+      setDraft(Object.fromEntries(query.data.rows.map(r => [
+        r.staff_id,
+        kept[r.staff_id] ?? { status: r.status, overtime_hours: String(Number(r.overtime_hours)) },
+      ])));
     }
-  }, [query.data]);
+  }, [query.data, day]);
 
   const changed = useMemo(() => (query.data?.rows ?? []).filter(r => {
     const d = draft[r.staff_id];
-    return d && (d.status !== r.status || Number(d.overtime_hours || 0) !== Number(r.overtime_hours));
+    return d && differs(d, r);
   }), [draft, query.data]);
 
   const set = (id: number, patch: Partial<Draft[number]>) => {
     save.reset();
-    setDraft(prev => ({ ...prev, [id]: { ...prev[id], ...patch } }));
+    const mark = { ...draft[id], ...patch };
+    setDraft(prev => ({ ...prev, [id]: mark }));
+    writeDraft(day, { ...readDraft(day), [id]: mark });
   };
   const go = (next: string) => {
     if (changed.length && !window.confirm('Leave this day without saving?')) return;
+    writeDraft(day, null);
     save.reset();
     setDay(next);
   };
   const submit = () => save.mutate({
     day,
     rows: changed.map(r => ({ staff_id: r.staff_id, status: draft[r.staff_id].status, overtime_hours: draft[r.staff_id].overtime_hours || '0' })),
-  });
+  }, { onSuccess: () => writeDraft(day, null) });
 
   const rows = query.data?.rows ?? [];
   const unmarked = rows.filter(r => !r.locked && !draft[r.staff_id]?.status).length;
@@ -82,7 +118,7 @@ export default function AttendancePage() {
       ) : query.isError ? (
         <p role="alert" className="err">{describeApiError(query.error)}</p>
       ) : rows.length === 0 ? (
-        <p className="muted">No staff yet. The owner adds them on the Staff page.</p>
+        <p className="muted">No staff yet. The owner adds them in Staff list.</p>
       ) : (
         <>
           <ul className="att-list">

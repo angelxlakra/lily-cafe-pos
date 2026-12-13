@@ -34,7 +34,7 @@ export default function SetupPage() {
 
   return (
     <>
-      <h1>Setup</h1>
+      <h1>Items and categories</h1>
       <p className="muted">Items, categories and the order of the nightly count.</p>
       <div className="su-jump" role="group" aria-label="Jump to">
         {SECTIONS.map(({ id, label }) => (

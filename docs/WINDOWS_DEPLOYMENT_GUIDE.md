@@ -387,16 +387,16 @@ Replace `192.168.1.100` with YOUR laptop's IP address.
 
 **On Waiter's Phone/Tablet:**
 - Open browser
-- Go to: `http://192.168.1.100:5173`
+- Go to: `http://192.168.1.100:5173/tables`
   (Replace with your laptop's IP)
 
 **On Reception Computer:**
-- Same URL: `http://192.168.1.100:5173`
+- `http://192.168.1.100:5173` (opens the admin login)
 
 ### Step 5: Create QR Code for Easy Access
 
 1. Visit: https://www.qr-code-generator.com/
-2. Enter your URL: `http://192.168.1.100:5173`
+2. Enter the waiter URL: `http://192.168.1.100:5173/tables`
 3. Download QR code
 4. Print and post in staff area
 5. Staff can scan to access POS
@@ -475,7 +475,7 @@ Start-Process "http://localhost:5173"
 
 ### During Service
 
-- **Waiters:** Use phones/tablets at `http://YOUR-IP:5173`
+- **Waiters:** Use phones/tablets at `http://YOUR-IP:5173/tables`
 - **Reception:** Use admin panel on laptop
 - Leave both terminal windows open (don't close them!)
 

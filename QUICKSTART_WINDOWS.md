@@ -111,7 +111,8 @@ CORS_ORIGINS=http://localhost:5173,http://192.168.1.100:5173
 (Replace with YOUR IP)
 
 ### Access from Phone:
-Open browser → `http://192.168.1.100:5173`
+Waiters: open browser → `http://192.168.1.100:5173/tables`
+(The address without `/tables` opens the admin login.)
 
 ---
 

@@ -8,12 +8,12 @@ import { Navigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import LoadingSpinner from './LoadingSpinner';
 import type { UserRole } from '../types';
-import { homePath, tokenClaims } from '../api/client';
+import { currentBranch, homePath } from '../api/client';
 
 interface ProtectedRouteProps {
   children: ReactNode;
   requiredRole?: UserRole;
-  /** Orders, billing and the menu: Lily Cafe only, so a Mary's Kitchen login is sent home. */
+  /** Orders, billing, menu, analytics and settings are Lily Cafe's: sent home while working in Mary's Kitchen. */
   lilyOnly?: boolean;
 }
 
@@ -53,7 +53,7 @@ export default function ProtectedRoute({ children, requiredRole, lilyOnly }: Pro
     return <Navigate to="/login" replace />;
   }
 
-  if (lilyOnly && tokenClaims().branch === 'mk') {
+  if (lilyOnly && currentBranch() === 'mk') {
     return <Navigate to={homePath()} replace />;
   }
 

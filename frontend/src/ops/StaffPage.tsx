@@ -35,7 +35,7 @@ export default function StaffPage() {
 
   return (
     <div>
-      <h1>Staff</h1>
+      <h1>Staff list</h1>
       <p className="muted">The people who work here and what they're paid. Attendance is marked on the Attendance page.</p>
 
       <div className="ops-actions">

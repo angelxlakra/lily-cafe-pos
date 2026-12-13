@@ -50,6 +50,8 @@ Kept here as well as in the spine, because decisions are worth having in git his
 | 2026-12-07 | MRP is a reference only, owner-editable; the recipe page shows the discount against it. |
 | 2026-12-07 | The waste log is free text, record only, append-only; corrections are linked new rows. Staff meals go here. |
 | 2026-12-07 | Mary's Kitchen is a second branch in the same app; the login decides the branch, the owner switches. All purchases happen at Lily; Mary's gets stock by transfer, confirmed on receipt. |
+| 2026-12-13 | One admin menu, daily jobs first. The stock and staff pages keep their look but lose their own menu; reverses the "no POS sidebar" part of 2026-11-02. |
+| 2026-12-13 | Mary's Kitchen does not show Vendor orders or Vendors, since it buys nothing itself. Amends 2026-12-07, which listed vendors for it. |
 
 ## Ops redesign (2026-11-02)
 
@@ -265,7 +267,7 @@ The Lily pieces don't filter or switch on it; Mary's Kitchen adds the token clai
    menu); a Mary's item whose unit is changed isn't converted on the next transfer.
    - Login decides branch: `lily_admin` → Lily, `mk_admin` → Mary's. One owner login sees both,
      with a Lily / Mary's switch.
-   - Mary's: inventory and count, recipes and costing, waste log, vendors, staff and attendance,
+   - Mary's: inventory and count, recipes and costing, waste log, staff and attendance,
      cash counter. No tables or orders. Starts with an empty item list.
    - Daily sales entry: number of orders, cash, UPI, card; total and average per order worked out;
      total feeds Mary's cash counter.
@@ -451,6 +453,18 @@ the order messages (7).
     and repayment can't change until the owner unmarks it.
 - **Check:** `tests/test_attendance_pay.py` holds a hand-worked October with half days, unpaid
   leave, overtime and a repayment (net ₹12,868), and the same month through the API.
+
+**One admin menu (2026-12-13).** Design: `docs/superpowers/specs/2026-12-13-one-admin-menu-design.md`.
+- One sidebar on every admin page, daily jobs on top and the rest in folded groups; phones and
+  tablets get a bottom bar (Orders or Sales, Cash, Attendance, Count, More). "Back to admin" is gone.
+- A group with one page shows as that page. On phones the owner's More button names the branch.
+- Unsaved attendance marks are kept in the browser tab until saved or discarded.
+- The menu is one list, `frontend/src/utils/adminNav.ts`: add a page there. Test:
+  `frontend/tests/adminNav.test.ts`.
+- Renamed: Order → Vendor orders, Setup → Items and categories, Staff → Staff list,
+  Settings → Cafe settings, Menu Management → Menu. Addresses are unchanged.
+- The menu and page guards follow the branch the owner picked, so Lily-only pages close at Mary's.
+- `/` opens the login (or the admin when signed in). Waiters use `/tables`.
 
 **Waste log (2026-12-07).** `/admin/ops/waste`, admin and owner, in the nav for both.
 - Table `waste_log`: day (defaults to the business day), item, quantity, consumed by, made by, all
