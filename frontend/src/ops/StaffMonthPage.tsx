@@ -15,7 +15,7 @@ import { useAuth } from '../hooks/useAuth';
 import { describeApiError } from '../utils/apiError';
 import { localDate } from '../utils/formatDateTime';
 import {
-  OWNER_STATUSES, STATUS_SHORT, STATUS_WORDS, WEEKDAYS,
+  OWNER_STATUSES, STATUS_SHORT, STATUS_WORDS, WEEKDAYS, markClass,
   useAddAdvance, useDeleteAdvance, useEditAdvance, useSaveDay, useStaffMonth,
   type Advance, type StaffMonthDay, type Status,
 } from './attendanceApi';
@@ -25,14 +25,6 @@ const fmtMonth = (m: string) =>
 
 const fmtDayLong = (d: string) =>
   new Date(`${d}T00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
-
-const badgeClass = (status: Status): string => {
-  if (status === 'present' || status === 'double' || status === 'one_half') return 'lb-pill is-green';
-  if (status === 'absent') return 'lb-pill is-red';
-  if (status === 'leave') return 'lb-pill is-blue';
-  if (status === 'half') return 'lb-pill is-amber';
-  return 'lb-pill is-muted';
-};
 
 export default function StaffMonthPage() {
   const { staffId } = useParams();
@@ -157,6 +149,11 @@ export default function StaffMonthPage() {
             <span className="sr-only">Month</span>
             <input type="month" value={month} onChange={e => changeMonth(e.target.value)} />
           </label>
+          {isOwner && data && (
+            <button type="button" className="lb-share" aria-label={`Share to ${data.name} on WhatsApp`} onClick={shareWhatsApp}>
+              <WhatsappLogo size={20} weight="fill" className="lb-wa-ico" /> Share
+            </button>
+          )}
         </div>
 
         {data && (
@@ -192,7 +189,7 @@ export default function StaffMonthPage() {
               <tr>
                 <th className="lb-col-date">Date</th>
                 <th className="lb-col-att">Attendance</th>
-                {isOwner && <th className="lb-col-adv">₹ Advance Amt</th>}
+                {isOwner && <th className="lb-col-adv">Advance</th>}
               </tr>
             </thead>
             <tbody>
@@ -217,13 +214,14 @@ export default function StaffMonthPage() {
                             <>
                               <button
                                 type="button"
-                                className={badgeClass(row.status)}
+                                className={markClass(row.status, true)}
                                 disabled={!row.editable || adminLockedMark}
                                 onClick={() => {
                                   if (isOwner) openMenu(row);
                                   else quickMark(row, null);
                                 }}
                                 title={isOwner ? 'Change attendance' : 'Clear mark'}
+                                aria-label={`${STATUS_WORDS[row.status]}, ${fmtDayLong(row.day)}: ${isOwner ? 'change' : 'clear'}`}
                               >
                                 {STATUS_SHORT[row.status]}
                               </button>
@@ -242,7 +240,8 @@ export default function StaffMonthPage() {
                             <div className="lb-quick">
                               <button
                                 type="button"
-                                className="lb-qbtn is-a"
+                                className={markClass('absent')}
+                                aria-label={`Absent, ${fmtDayLong(row.day)}`}
                                 disabled={saveDay.isPending}
                                 onClick={() => quickMark(row, 'absent')}
                               >
@@ -250,7 +249,8 @@ export default function StaffMonthPage() {
                               </button>
                               <button
                                 type="button"
-                                className="lb-qbtn is-p"
+                                className={markClass('present')}
+                                aria-label={`Present, ${fmtDayLong(row.day)}`}
                                 disabled={saveDay.isPending}
                                 onClick={() => quickMark(row, 'present')}
                               >
@@ -278,17 +278,15 @@ export default function StaffMonthPage() {
                     {isOwner && (
                       <td className="lb-col-adv">
                         {dayAdvTotal > 0 ? (
-                          <div className="lb-adv-cell">
+                          <button
+                            type="button"
+                            className="lb-adv-cell"
+                            aria-label={`₹${dayAdvTotal} advance, ${fmtDayLong(row.day)}: edit`}
+                            onClick={() => openAdvance(row, row.advances[0])}
+                          >
                             <span className="lb-adv-amt">₹ {dayAdvTotal.toLocaleString('en-IN')}</span>
-                            <button
-                              type="button"
-                              className="lb-adv-edit"
-                              aria-label={`Edit advance on ${row.day}`}
-                              onClick={() => openAdvance(row, row.advances[0])}
-                            >
-                              <PencilSimple size={16} />
-                            </button>
-                          </div>
+                            <PencilSimple size={16} />
+                          </button>
                         ) : (
                           <button
                             type="button"
@@ -308,14 +306,6 @@ export default function StaffMonthPage() {
         </div>
       )}
 
-      {/* Floating WhatsApp Share Button (owner only) */}
-      {isOwner && data && (
-        <button type="button" className="lb-share" onClick={shareWhatsApp}>
-          <WhatsappLogo size={20} weight="fill" className="lb-wa-ico" />
-          <span>Share to {data.name}</span>
-        </button>
-      )}
-
       {/* Owner Attendance & OT Modal */}
       {menuDay && (
         <div className="lb-backdrop" onClick={() => setMenuDay(null)}>
@@ -330,9 +320,10 @@ export default function StaffMonthPage() {
                   key={s}
                   type="button"
                   className={`lb-opt${menuStatus === s ? ' is-active' : ''}`}
+                  aria-pressed={menuStatus === s}
                   onClick={() => setMenuStatus(s)}
                 >
-                  <span className={badgeClass(s)}>{STATUS_SHORT[s]}</span>
+                  <span className={markClass(s, true)} aria-hidden="true">{STATUS_SHORT[s]}</span>
                   <span>{STATUS_WORDS[s]}</span>
                 </button>
               ))}

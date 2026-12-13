@@ -11,7 +11,7 @@ import { useAuth } from '../hooks/useAuth';
 import { describeApiError } from '../utils/apiError';
 import { localDate } from '../utils/formatDateTime';
 import {
-  ADMIN_STATUSES, OWNER_STATUSES, STATUS_SHORT, STATUS_WORDS,
+  ADMIN_STATUSES, OWNER_STATUSES, STATUS_SHORT, STATUS_WORDS, markClass,
   useMarkDay, useSaveDay, type Status,
 } from './attendanceApi';
 
@@ -137,13 +137,13 @@ export default function AttendancePage() {
                       <span className="pill">{query.data?.weekly_off ? 'Weekly off unless marked' : 'Not marked'}</span>
                     )}
                   </div>
-                  <div className="seg" role="group" aria-label={`${r.name}: status`}>
+                  <div className="att-marks" role="group" aria-label={`${r.name}: status`}>
                     {allowedStatuses.map(s => (
                       <button
                         key={s} type="button" aria-pressed={d.status === s} disabled={r.locked || adminLockedMark}
-                        title={STATUS_WORDS[s]}
+                        className={markClass(s, d.status === s)} title={STATUS_WORDS[s]} aria-label={STATUS_WORDS[s]}
                         onClick={() => set(r.staff_id, d.status === s ? { status: null, overtime_hours: '0' } : { status: s })}
-                      >{isOwner ? STATUS_SHORT[s] : (s === 'present' ? 'P · Present' : 'A · Absent')}</button>
+                      >{STATUS_SHORT[s]}</button>
                     ))}
                   </div>
                   {isOwner && (

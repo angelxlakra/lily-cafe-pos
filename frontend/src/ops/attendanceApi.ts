@@ -22,12 +22,19 @@ export const STATUS_WORDS: Record<Status, string> = {
 export const STATUS_SHORT: Record<Status, string> = {
   present: 'P',
   absent: 'A',
-  double: 'P + P',
-  one_half: 'P + 1/2',
-  half: '1/2',
+  double: 'P+P',
+  one_half: 'P+½',
+  half: '½',
   leave: 'PL',
   off: 'Off',
 };
+
+/** The round status button: green came in, red absent, amber half day, blue paid leave, grey off. */
+const STATUS_TONE: Record<Status, string> = {
+  present: 'is-green', double: 'is-green', one_half: 'is-green',
+  absent: 'is-red', half: 'is-amber', leave: 'is-blue', off: 'is-grey',
+};
+export const markClass = (s: Status, on = false) => `att-mark ${STATUS_TONE[s]}${on ? ' on' : ''}`;
 
 export const PAY_TYPE_LABELS: Record<PayType, string> = {
   monthly: 'Monthly',
