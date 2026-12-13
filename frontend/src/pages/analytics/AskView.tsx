@@ -125,7 +125,7 @@ export default function AskView() {
         }}
         // Below lg the admin layout scrolls as a document, so "sticky" would
         // just sit at the end of the thread; pin to the viewport instead.
-        className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-2 border-t border-neutral-border bg-neutral-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:sticky lg:inset-x-auto lg:-mx-4"
+        className="fixed inset-x-0 bottom-[var(--admin-bar)] z-30 flex items-center gap-2 border-t border-neutral-border bg-neutral-background px-4 pt-3 pb-3 lg:sticky lg:bottom-0 lg:inset-x-auto lg:-mx-4"
       >
         {messages.length > 0 && (
           <button

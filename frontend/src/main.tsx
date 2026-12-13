@@ -40,7 +40,7 @@ import PayPage from './ops/PayPage.tsx'
 import WastePage from './ops/WastePage.tsx'
 import TransfersPage from './ops/TransfersPage.tsx'
 import SalesPage from './ops/SalesPage.tsx'
-import { homePath, tokenClaims } from './api/client'
+import { currentBranch, homePath } from './api/client'
 import { legacyInventoryPath } from './utils/legacyInventory.ts'
 import { useAuth } from './hooks/useAuth'
 import './index.css'
@@ -72,9 +72,9 @@ const queryClient = new QueryClient({
   },
 })
 
-/** The waiter screens are Lily's floor: a Mary's Kitchen login takes no orders. */
+/** The waiter screens are Lily's floor: Mary's Kitchen takes no orders. */
 function LilyFloor({ children }: { children: React.ReactNode }) {
-  return tokenClaims().branch === 'mk' ? <Navigate to={homePath()} replace /> : <>{children}</>
+  return currentBranch() === 'mk' ? <Navigate to={homePath()} replace /> : <>{children}</>
 }
 
 function LegacyInventoryRedirect() {
@@ -97,8 +97,9 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
             duration={3000}
           />
           <Routes>
-            {/* Redirect root to tables page */}
-            <Route path="/" element={<Navigate to="/tables" replace />} />
+            {/* Root is the admin door: /login sends anyone already signed in to their home page.
+                Waiters open /tables directly. */}
+            <Route path="/" element={<Navigate to="/login" replace />} />
 
             {/* Waiter Interface Routes */}
             <Route path="/tables" element={<LilyFloor><TablesPage /></LilyFloor>} />
@@ -151,7 +152,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
               <Route
                 path="/admin/analytics"
                 element={
-                  <ProtectedRoute requiredRole="owner">
+                  <ProtectedRoute requiredRole="owner" lilyOnly>
                     <AnalyticsPage />
                   </ProtectedRoute>
                 }
@@ -159,48 +160,48 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
               <Route
                 path="/admin/settings"
                 element={
-                  <ProtectedRoute requiredRole="owner">
+                  <ProtectedRoute requiredRole="owner" lilyOnly>
                     <SettingsPage />
                   </ProtectedRoute>
                 }
               />
-            </Route>
 
-            {/* Ops pages: their own layout, no POS sidebar */}
-            <Route path="/admin/ops" element={<ProtectedRoute><OpsLayout /></ProtectedRoute>}>
-              <Route index element={<Navigate to="/admin/ops/inventory" replace />} />
-              <Route path="inventory" element={<OpsInventoryPage />} />
-              <Route path="run" element={<MorningRunPage />} />
-              <Route path="sheet" element={<DailySheetPage />} />
-              <Route path="order" element={<OpsOrderPage />} />
-              <Route path="log" element={<StockLogPage />} />
-              <Route path="setup" element={<ProtectedRoute requiredRole="owner"><SetupPage /></ProtectedRoute>} />
-              <Route path="recipes" element={<ProtectedRoute requiredRole="owner"><RecipesListPage /></ProtectedRoute>} />
-              <Route path="recipes/dish/:menuItemId" element={<ProtectedRoute requiredRole="owner"><RecipePage kind="dish" /></ProtectedRoute>} />
-              <Route path="recipes/made/new" element={<ProtectedRoute requiredRole="owner"><NewMadeItemPage /></ProtectedRoute>} />
-              <Route path="recipes/made/:itemId" element={<ProtectedRoute requiredRole="owner"><RecipePage kind="made" /></ProtectedRoute>} />
-              <Route path="attendance" element={<AttendancePage />} />
-              <Route path="attendance/staff/:staffId" element={<StaffMonthPage />} />
-              <Route path="staff" element={<ProtectedRoute requiredRole="owner"><StaffPage /></ProtectedRoute>} />
-              <Route path="pay" element={<ProtectedRoute requiredRole="owner"><PayPage /></ProtectedRoute>} />
-              <Route path="waste" element={<WastePage />} />
-              <Route path="transfers" element={<TransfersPage />} />
-              <Route path="sales" element={<SalesPage />} />
-              <Route path="vendors" element={<ProtectedRoute requiredRole="owner"><VendorsPage /></ProtectedRoute>} />
+              {/* Ops pages: same menu, their own look */}
+              <Route path="/admin/ops" element={<ProtectedRoute><OpsLayout /></ProtectedRoute>}>
+                <Route index element={<Navigate to="/admin/ops/inventory" replace />} />
+                <Route path="inventory" element={<OpsInventoryPage />} />
+                <Route path="run" element={<MorningRunPage />} />
+                <Route path="sheet" element={<DailySheetPage />} />
+                <Route path="order" element={<ProtectedRoute lilyOnly><OpsOrderPage /></ProtectedRoute>} />
+                <Route path="log" element={<StockLogPage />} />
+                <Route path="setup" element={<ProtectedRoute requiredRole="owner"><SetupPage /></ProtectedRoute>} />
+                <Route path="recipes" element={<ProtectedRoute requiredRole="owner"><RecipesListPage /></ProtectedRoute>} />
+                <Route path="recipes/dish/:menuItemId" element={<ProtectedRoute requiredRole="owner"><RecipePage kind="dish" /></ProtectedRoute>} />
+                <Route path="recipes/made/new" element={<ProtectedRoute requiredRole="owner"><NewMadeItemPage /></ProtectedRoute>} />
+                <Route path="recipes/made/:itemId" element={<ProtectedRoute requiredRole="owner"><RecipePage kind="made" /></ProtectedRoute>} />
+                <Route path="attendance" element={<AttendancePage />} />
+                <Route path="attendance/staff/:staffId" element={<StaffMonthPage />} />
+                <Route path="staff" element={<ProtectedRoute requiredRole="owner"><StaffPage /></ProtectedRoute>} />
+                <Route path="pay" element={<ProtectedRoute requiredRole="owner"><PayPage /></ProtectedRoute>} />
+                <Route path="waste" element={<WastePage />} />
+                <Route path="transfers" element={<TransfersPage />} />
+                <Route path="sales" element={<SalesPage />} />
+                <Route path="vendors" element={<ProtectedRoute requiredRole="owner" lilyOnly><VendorsPage /></ProtectedRoute>} />
+              </Route>
             </Route>
 
             {/* Standalone unlisted tool — auth required, but no sidebar chrome */}
             <Route
               path="/admin/tools"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute lilyOnly>
                   <ToolsPage />
                 </ProtectedRoute>
               }
             />
 
             {/* Tonight's count — full screen, no sidebar or bottom nav. Kept outside the
-                /admin/ops layout route on purpose so it doesn't get the ops tab bar. */}
+                /admin/ops layout route on purpose so it gets no menu. */}
             <Route path="/admin/ops/count" element={<ProtectedRoute><CountPage /></ProtectedRoute>} />
             {/* Old inventory URLs */}
             <Route path="/admin/inventory" element={<ProtectedRoute><LegacyInventoryRedirect /></ProtectedRoute>} />

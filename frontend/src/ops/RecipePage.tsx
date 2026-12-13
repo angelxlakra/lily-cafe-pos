@@ -1,3 +1,4 @@
+import { useUnsavedChanges, useWarnIfEdited } from '../hooks/useUnsavedChanges';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
@@ -254,11 +255,13 @@ function Editor({ kind, subjectId, name, recipe, sellingPrice, items, overviewRo
   };
   const patchLine = (key: string, patch: Partial<Line>) => setLines(current => current.map(l => (l.key === key ? { ...l, ...patch } : l)));
 
+  // The rows as typed, not the payload: a row still missing its amount counts too.
+  const markSaved = useWarnIfEdited([lines.map(l => [l.itemId, l.quantity, l.unit]), yieldText, overheads]);
   const onSave = () => {
     if (!payload) return;
     save.mutate(
       { id: savedId, data: { ...payload, history_note: historyNote.trim() || null } },
-      { onSuccess: saved => { setSavedId(saved.id); setHistoryNote(''); toast.success('Saved'); }, onError: error => toast.error(describeApiError(error)) },
+      { onSuccess: saved => { markSaved(); setSavedId(saved.id); setHistoryNote(''); toast.success('Saved'); }, onError: error => toast.error(describeApiError(error)) },
     );
   };
 
@@ -281,6 +284,9 @@ function Editor({ kind, subjectId, name, recipe, sellingPrice, items, overviewRo
   useEffect(() => {
     if (!priceDirty) setPriceInput(savedPrice == null ? '' : String(Number(savedPrice)));
   }, [savedPrice, priceDirty]);
+
+  const paise = (v: number | string | null) => (v == null ? null : Math.round(Number(v) * 100));
+  useUnsavedChanges(historyNote.trim() !== '' || (priceDirty && paise(typedPrice) !== paise(savedPrice)));
 
   const lower = breakdown ? !breakdown.is_complete : false;
   const money = (value: number | string | null | undefined) => (value == null ? '—' : `${lower ? '≥ ' : ''}${rupees(value)}`);

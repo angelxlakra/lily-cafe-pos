@@ -6,8 +6,9 @@
  * Itemized invoice pricing happens on Today's Daily Sheet (see MorningRunInvoiceCard).
  */
 
+import { okToLeave, useUnsavedChanges, useWarnIfEdited } from '../hooks/useUnsavedChanges';
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { CaretDown, Check, Copy, Plus, Trash } from '@phosphor-icons/react';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { useAuth } from '../hooks/useAuth';
@@ -19,6 +20,7 @@ import { toast } from '../utils/toast';
 import {
   type MarketRunLine,
   type PlanLinePayload,
+  isFixedPrice,
   useAddMarketRunLine,
   useDeliverToLily,
   useDropAtMarys,
@@ -63,7 +65,8 @@ interface DraftPlanRow {
 export default function MorningRunPage() {
   const { isOwner, branch } = useAuth();
   const marysBranch = branch === 'mk';
-  const [pickedDate, setPickedDate] = useState<string | undefined>(undefined);
+  const [params] = useSearchParams(); // Vendor orders links straight to the day it filled
+  const [pickedDate, setPickedDate] = useState<string | undefined>(params.get('day') ?? undefined);
   const query = useMarketRun(pickedDate);
   const itemsQuery = useInventoryItems({ is_active: true });
 
@@ -133,22 +136,22 @@ export default function MorningRunPage() {
           <button
             type="button"
             aria-pressed={!isTomorrow}
-            onClick={() => { setPickedDate(data.today); setMode('run'); }}
+            onClick={() => { if (!okToLeave()) return; setPickedDate(data.today); setMode('run'); }}
           >
             Today ({formatDayLabel(data.today)})
           </button>
           <button
             type="button"
             aria-pressed={isTomorrow}
-            onClick={() => { setPickedDate(data.tomorrow); if (canPlan) setMode('plan'); }}
+            onClick={() => { if (!okToLeave()) return; setPickedDate(data.tomorrow); if (canPlan) setMode('plan'); }}
           >
             Tomorrow ({formatDayLabel(data.tomorrow)})
           </button>
         </div>
         {canPlan && (
           <div className="seg" role="group" aria-label="View mode">
-            <button type="button" aria-pressed={!showPlan} onClick={() => setMode('run')}>Checklist</button>
-            <button type="button" aria-pressed={showPlan} onClick={() => setMode('plan')}>Edit plan</button>
+            <button type="button" aria-pressed={!showPlan} onClick={() => { if (!showPlan || okToLeave()) setMode('run'); }}>Checklist</button>
+            <button type="button" aria-pressed={showPlan} onClick={() => { if (showPlan || okToLeave()) setMode('plan'); }}>Edit plan</button>
           </div>
         )}
       </div>
@@ -159,6 +162,7 @@ export default function MorningRunPage() {
         <PlanEditor
           key={`${data.run_date}:${run?.id ?? 'new'}:${run?.lines.length ?? 0}`}
           runDate={data.run_date}
+          isTomorrow={isTomorrow}
           initialNote={run?.note ?? ''}
           existingLines={run?.lines ?? []}
           items={itemsQuery.data?.items ?? []}
@@ -216,12 +220,14 @@ function MarysRunView({ lines }: { lines: MarketRunLine[] }) {
 
 function PlanEditor({
   runDate,
+  isTomorrow,
   initialNote,
   existingLines,
   items,
   onSaved,
 }: {
   runDate: string;
+  isTomorrow: boolean;
   initialNote: string;
   existingLines: MarketRunLine[];
   items: { id: number; name: string; unit: string; brand?: string | null; is_active?: boolean }[];
@@ -241,6 +247,7 @@ function PlanEditor({
       locked: ln.status !== 'planned',
     })),
   );
+  useWarnIfEdited([note, rows]);
   const [pickId, setPickId] = useState('');
 
   const availableItems = useMemo(() => {
@@ -251,10 +258,9 @@ function PlanEditor({
   const addItem = (idStr: string) => {
     const it = items.find(i => String(i.id) === idStr);
     if (!it) return;
-    const isChicken = it.name.toLowerCase().includes('chicken');
     setRows(prev => [
       ...prev,
-      { item_id: it.id, name: it.name, unit: it.unit, marys: '0', lily: '1', is_fixed_price: isChicken, note: '', locked: false },
+      { item_id: it.id, name: it.name, unit: it.unit, marys: '0', lily: '1', is_fixed_price: isFixedPrice(it.name), note: '', locked: false },
     ]);
     setPickId('');
   };
@@ -293,7 +299,10 @@ function PlanEditor({
   return (
     <form className="mr-card" onSubmit={handleSave}>
       <h2>Plan split for {formatDayLabel(runDate)}</h2>
-      <p className="muted">Set Mary's Kitchen and Lily Cafe quantities. Total to buy at the market adds up automatically.</p>
+      <p className="muted">
+        Set Mary's Kitchen and Lily Cafe quantities. Total to buy at the market adds up automatically.{' '}
+        {isTomorrow && <><Link to="/admin/ops/order">Vendor orders</Link> can fill this in, with what's low already ticked.</>}
+      </p>
 
       <div className="mr-add-row">
         <select
@@ -406,6 +415,7 @@ function ManagerRunChecklist({
   const [newItemId, setNewItemId] = useState('');
   const [newMarys, setNewMarys] = useState('0');
   const [newLily, setNewLily] = useState('1');
+  useUnsavedChanges(adding && newItemId !== '');
   const [reopened, setReopened] = useState<{ s1?: boolean; s2?: boolean; s3?: boolean }>({});
 
   if (!runId || lines.length === 0) {
@@ -621,6 +631,9 @@ function MarysDropRow({ line }: { line: MarketRunLine }) {
   const [editing, setEditing] = useState(false);
   const [bought, setBought] = useState(String(num(line.actual_bought_qty ?? line.planned_total_qty)));
   const [marysQty, setMarysQty] = useState(String(num(line.actual_marys_qty ?? line.planned_marys_qty)));
+  useUnsavedChanges(editing && (
+    Number(bought) !== num(line.actual_bought_qty ?? line.planned_total_qty)
+    || Number(marysQty) !== num(line.actual_marys_qty ?? line.planned_marys_qty)));
 
   const dropped = line.status === 'dropped_mk' || line.status === 'delivered_lily' || line.status === 'priced';
   const shownMarys = num(line.actual_marys_qty ?? line.planned_marys_qty);
@@ -694,6 +707,7 @@ function LilyDeliverRow({ line }: { line: MarketRunLine }) {
   const deliver = useDeliverToLily();
   const [editing, setEditing] = useState(false);
   const [lilyQty, setLilyQty] = useState(String(num(line.actual_lily_qty ?? line.planned_lily_qty)));
+  useUnsavedChanges(editing && Number(lilyQty) !== num(line.actual_lily_qty ?? line.planned_lily_qty));
 
   const delivered = line.status === 'delivered_lily' || line.status === 'priced';
   const shownLily = num(line.actual_lily_qty ?? line.planned_lily_qty);
@@ -787,6 +801,8 @@ function InvoicePriceRow({ line }: { line: MarketRunLine }) {
   const marys = num(line.actual_marys_qty ?? line.planned_marys_qty);
   const fixedRate = line.is_fixed_price ? num(line.unit_price ?? line.suggested_unit_price) : 0;
   const [totalText, setTotalText] = useState(() => (fixedRate > 0 ? String(Math.round(fixedRate * bought)) : ''));
+
+  useWarnIfEdited(totalText);
 
   const typedTotal = Number(totalText);
   const computedRate = bought > 0 && typedTotal > 0 ? Math.round((typedTotal / bought) * 100) / 100 : null;

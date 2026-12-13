@@ -686,7 +686,7 @@ function OverheadEditor({ draft, defaults, onChange, onTargetChange }: {
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-neutral-border px-4 py-4">
       <p className="text-sm text-neutral-text-muted">
-        Leave a row on the cafe default unless this dish really differs. Defaults are set in Settings.
+        Leave a row on the cafe default unless this dish really differs. Defaults are set in Cafe settings.
       </p>
       {KINDS.map(kind => {
         const own = draft.overheads[kind];

@@ -7,7 +7,7 @@
 
 import { memo, useRef, useState } from 'react';
 import type { InventoryItem } from '../types/inventory';
-import { formatQty, hadIt, haveIt, isPresence, parseQty } from '../utils/countQuantity';
+import { formatQty, hadIt, haveIt, isLowAt, isPresence, parseQty } from '../utils/countQuantity';
 
 interface CountRowProps {
   item: InventoryItem;
@@ -60,6 +60,7 @@ function NumberRow({ item, counted, big: flagged, onChange }: Omit<CountRowProps
 
   const diff = counted === undefined ? 0 : counted - system;
   const big = status === 'changed' && flagged;
+  const low = counted !== undefined && isLowAt(item, counted);
 
   return (
     <li
@@ -81,6 +82,7 @@ function NumberRow({ item, counted, big: flagged, onChange }: Omit<CountRowProps
                 </span>
               </>
             )}
+            {low && <> · <strong>Low</strong></>}
           </div>
           {error && (
             <div id={errorId} role="alert" className="err">
@@ -127,6 +129,7 @@ function NumberRow({ item, counted, big: flagged, onChange }: Omit<CountRowProps
         {status === 'untouched' ? '' : status === 'checked'
           ? `${item.name} matches, ${formatQty(system)}`
           : `${item.name} ${formatQty(counted!)}, ${diff > 0 ? 'more' : 'less'} than system by ${formatQty(Math.abs(diff))}`}
+        {low && '. Low'}
       </span>
     </li>
   );

@@ -51,6 +51,9 @@ export interface InventoryItem {
   last_counted?: string | null;
   /** Who it's usually ordered from; groups the order message. */
   default_vendor_id?: number | null;
+  /** Ordered every day, low or not: how much for Lily, and for Mary's. */
+  daily_qty?: number | string | null;
+  daily_marys_qty?: number | string | null;
   created_at: string;
   updated_at?: string;
 }
@@ -86,6 +89,8 @@ export interface InventoryItemUpdate {
   pack_size?: number | null;
   pack_unit?: string | null;
   default_vendor_id?: number | null;
+  daily_qty?: number | null;
+  daily_marys_qty?: number | null;
   brand?: string | null;
   /** The price as typed; null clears it. */
   typed_price?: TypedPack | null;
@@ -199,6 +204,8 @@ export interface Vendor {
   notes?: string | null;
   /** The order message, with {vendor}, {date}, {items}, {greeting}. Blank = the default. */
   message_template?: string | null;
+  /** Fetched on the morning run, rather than delivering to us. */
+  on_morning_run?: boolean;
 }
 
 export interface UsageItem {

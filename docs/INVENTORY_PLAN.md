@@ -50,6 +50,8 @@ Kept here as well as in the spine, because decisions are worth having in git his
 | 2026-12-07 | MRP is a reference only, owner-editable; the recipe page shows the discount against it. |
 | 2026-12-07 | The waste log is free text, record only, append-only; corrections are linked new rows. Staff meals go here. |
 | 2026-12-07 | Mary's Kitchen is a second branch in the same app; the login decides the branch, the owner switches. All purchases happen at Lily; Mary's gets stock by transfer, confirmed on receipt. |
+| 2026-12-13 | One admin menu, daily jobs first. The stock and staff pages keep their look but lose their own menu; reverses the "no POS sidebar" part of 2026-11-02. |
+| 2026-12-13 | Mary's Kitchen does not show Vendor orders or Vendors, since it buys nothing itself. Amends 2026-12-07, which listed vendors for it. |
 
 ## Ops redesign (2026-11-02)
 
@@ -207,6 +209,28 @@ Check these when reading. All are cheap to change.
 
 ## Next up
 
+**New (2026-12-13): one flow from count to order to morning run.** Status: built on `pre-release`.
+The owners used to check stock in the app, copy an old WhatsApp message, trim it and type amounts,
+then build the morning run separately. Now Vendor orders is the one place tomorrow is prepared.
+
+- **Count.** A row says "Low" as soon as the number typed is under the alert level. The saved screen
+  lists what's low by vendor and leads to Vendor orders.
+- **Vendor orders.** Per vendor: everyday items and low items, ticked, then the rest of what they
+  sell behind "Show all". Ticks and amounts write the message. Edits are kept on the phone for that
+  day, so a trip to WhatsApp doesn't lose them.
+- **Everyday items** (`inventory_items.daily_qty`, `daily_marys_qty`): "garlic, 250 g", ordered low
+  or not. Set and removed under "Change everyday items" on the vendor's card, owner only. An
+  everyday item that is also low starts at whichever amount is more.
+- **Vendor type** (`vendors.on_morning_run`): "Delivers to us" (message only) or "Morning run"
+  (message, a Lily / Mary's split, and "Add to run"). Existing vendors start as "Delivers to us".
+- **`PATCH /market-runs/{date}`** changes only the items sent; 0 takes one off. Other vendors' items,
+  notes and anything already bought are left alone. The Morning run page keeps its own full editor
+  (`PUT`), which replaces every line not yet bought.
+- Once a vendor is on tomorrow's run, the card shows the run rather than fresh suggestions. Something
+  everyday or low that isn't on it reads "not on the run".
+- Left out: filling today's run from Vendor orders (use the Morning run page), and a Mary's amount
+  for yes/no items.
+
 **New (2026-12-07): the December batch.** Agreed with the owners on 2026-12-06/07. Seven pieces:
 six for Lily Cafe built in parallel (one PR each to `pre-release`), then Mary's Kitchen on top.
 Each session updates only its own bullet's **Status:** line below.
@@ -265,7 +289,7 @@ The Lily pieces don't filter or switch on it; Mary's Kitchen adds the token clai
    menu); a Mary's item whose unit is changed isn't converted on the next transfer.
    - Login decides branch: `lily_admin` → Lily, `mk_admin` → Mary's. One owner login sees both,
      with a Lily / Mary's switch.
-   - Mary's: inventory and count, recipes and costing, waste log, vendors, staff and attendance,
+   - Mary's: inventory and count, recipes and costing, waste log, staff and attendance,
      cash counter. No tables or orders. Starts with an empty item list.
    - Daily sales entry: number of orders, cash, UPI, card; total and average per order worked out;
      total feeds Mary's cash counter.
@@ -451,6 +475,18 @@ the order messages (7).
     and repayment can't change until the owner unmarks it.
 - **Check:** `tests/test_attendance_pay.py` holds a hand-worked October with half days, unpaid
   leave, overtime and a repayment (net ₹12,868), and the same month through the API.
+
+**One admin menu (2026-12-13).** Design: `docs/superpowers/specs/2026-12-13-one-admin-menu-design.md`.
+- One sidebar on every admin page, daily jobs on top and the rest in folded groups; phones and
+  tablets get a bottom bar (Orders or Sales, Cash, Attendance, Count, More). "Back to admin" is gone.
+- A group with one page shows as that page. On phones the owner's More button names the branch.
+- Unsaved attendance marks are kept in the browser tab until saved or discarded.
+- The menu is one list, `frontend/src/utils/adminNav.ts`: add a page there. Test:
+  `frontend/tests/adminNav.test.ts`.
+- Renamed: Order → Vendor orders, Setup → Items and categories, Staff → Staff list,
+  Settings → Cafe settings, Menu Management → Menu. Addresses are unchanged.
+- The menu and page guards follow the branch the owner picked, so Lily-only pages close at Mary's.
+- `/` opens the login (or the admin when signed in). Waiters use `/tables`.
 
 **Waste log (2026-12-07).** `/admin/ops/waste`, admin and owner, in the nav for both.
 - Table `waste_log`: day (defaults to the business day), item, quantity, consumed by, made by, all

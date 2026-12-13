@@ -4,6 +4,7 @@
  * Changing a day already entered needs a reason; every change stays listed under it.
  */
 
+import { okToLeave, useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import apiClient from '../api/client';
@@ -59,9 +60,12 @@ export default function SalesPage() {
   });
 
   const pickDay = (d: string) => {
+    if (!okToLeave()) return;
     const s = list.data?.find(x => x.day === d);
     save.reset(); setDay(d); setReason(''); setForm(s ? valuesOf(s) : blank);
   };
+  const base: Values = existing ? valuesOf(existing) : blank;
+  useUnsavedChanges(reason.trim() !== '' || FIELDS.some(([k]) => String(form[k]) !== String(base[k])));
   const typed = FIELDS.some(([k]) => form[k] !== '');
   // A day already entered opens with its figures, ready to change.
   useEffect(() => {

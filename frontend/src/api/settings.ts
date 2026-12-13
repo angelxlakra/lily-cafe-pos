@@ -40,8 +40,9 @@ export function useUpdateSettings() {
     mutationFn: patchSettings,
     onSuccess: () => {
       // Invalidate both settings and public config (config reads from same store)
-      queryClient.invalidateQueries({ queryKey: ['settings'] })
       queryClient.invalidateQueries({ queryKey: ['config'] })
+      // Returned so a save finishes with the new values in, and the form doesn't flash the old ones.
+      return queryClient.invalidateQueries({ queryKey: ['settings'] })
     },
   })
 }

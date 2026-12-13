@@ -68,6 +68,9 @@ export const marketRunKeys = {
   day: (date?: string) => ['market-runs', 'current', date ?? 'today'] as const,
 };
 
+/** Chicken has a known rate, so its price is filled in on the daily sheet. */
+export const isFixedPrice = (name: string) => name.toLowerCase().includes('chicken');
+
 const CACHE_KEY = 'lily_market_run_cache_v1';
 
 function saveCache(date: string, data: MarketRunResponse) {
@@ -118,6 +121,20 @@ export function useSaveMarketRunPlan() {
     mutationFn: ({ runDate, note, lines }: { runDate: string; note?: string | null; lines: PlanLinePayload[] }) =>
       apiClient.put<MarketRun>(`/market-runs/${runDate}`, { note: note ?? null, lines }).then(r => r.data),
     onSuccess: invalidate,
+  });
+}
+
+/** Change only the items sent (0 + 0 takes one off); the rest of that day's run is left alone. */
+export function useMergeMarketRunPlan() {
+  const qc = useQueryClient();
+  const invalidate = useInvalidateRuns();
+  return useMutation({
+    mutationFn: ({ runDate, lines }: { runDate: string; lines: PlanLinePayload[] }) =>
+      apiClient.patch<MarketRun | null>(`/market-runs/${runDate}`, { lines }).then(r => r.data),
+    onSuccess: (run, { runDate }) => {
+      qc.setQueryData<MarketRunResponse>(marketRunKeys.day(runDate), old => old && { ...old, run });
+      invalidate();
+    },
   });
 }
 

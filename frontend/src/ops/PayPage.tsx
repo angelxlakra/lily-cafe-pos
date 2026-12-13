@@ -1,5 +1,6 @@
 /** Owner: a month's pay for everyone, each payslip with its maths, advances and the paid mark. */
 
+import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import LoadingSpinner from '../components/LoadingSpinner';
@@ -76,6 +77,7 @@ function PayslipCard({ slip }: { slip: Payslip }) {
   useEffect(() => setRep(String(n(slip.repayment))), [slip.repayment]);
   const args = { id: slip.staff_id, month: slip.month };
   const repDirty = n(repayment || 0) !== n(slip.repayment);
+  useUnsavedChanges(repDirty);
   const err = setRepayment.error ?? markPaid.error;
 
   const parts = [
@@ -192,6 +194,7 @@ function AdvancesList({ id }: { id: number }) {
   const add = useAddAdvance();
   const del = useDeleteAdvance();
   const [form, setForm] = useState({ day: localDate(), amount: '', note: '' });
+  useUnsavedChanges(form.amount !== '' || form.note.trim() !== '');
   const err = add.error ?? del.error;
 
   return (

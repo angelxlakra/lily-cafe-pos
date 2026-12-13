@@ -52,6 +52,10 @@ class InventoryItem(Base):
     # Who this is usually ordered from; groups the end-of-count order message.
     # Optional: an item with none still alerts, under "Unassigned".
     default_vendor_id = Column(Integer, ForeignKey("vendors.id"), nullable=True)
+    # Ordered every day whether or not it is low ("garlic, 250 g"), per branch, in
+    # this item's unit. Both empty = only when low.
+    daily_qty = Column(Numeric(10, 2), nullable=True)
+    daily_marys_qty = Column(Numeric(10, 2), nullable=True)
     # "Amul", "Nashik": which make of the item this is. Free text, shown beside the name.
     brand = Column(String(100), nullable=True)
     # The price as the owner typed it: "₹58 / 400 g" is 58, 400, "g". Costing
@@ -157,6 +161,8 @@ class Vendor(Base):
     notes = Column(String(500), nullable=True)
     # The order message, with {vendor}, {date}, {items} (and {greeting}). Blank = the default.
     message_template = Column(String(1000), nullable=True)
+    # Fetched on the morning market run, rather than delivering to the cafe.
+    on_morning_run = Column(Boolean, nullable=False, default=False, server_default="0")
     # Deleting archives: past purchases keep the name, pickers drop the vendor.
     archived_at = Column(DateTime(timezone=True), nullable=True)
     branch = Column(String(20), nullable=False, default="lily", server_default="lily")

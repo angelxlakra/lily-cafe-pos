@@ -187,3 +187,84 @@ def test_role_isolation_validation_and_adhoc_items(client):
     names = {ln["name"] for ln in replan.json()["lines"]}
     assert "Lemon" in names
     assert "Tomato" in names
+
+
+def _vendor(client, name, **extra):
+    r = client.post(f"{INV}/vendors", headers=OWNER, json={"name": name, **extra})
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def test_adding_one_vendors_items_leaves_the_rest_of_the_run_alone(client):
+    garlic, onion = _create_item(client, "Garlic"), _create_item(client, "Onion")
+    chicken, potato = _create_item(client, "Chicken", cost=300), _create_item(client, "Potato")
+    day = (business_day.count_night() + timedelta(days=1)).isoformat()
+
+    def send(*lines, headers=OWNER):
+        return client.patch(f"{RUN}/{day}", headers=headers, json={"lines": [
+            {"item_id": i["id"], "planned_lily_qty": lily, "planned_marys_qty": marys, "is_fixed_price": i is chicken}
+            for i, lily, marys in lines
+        ]})
+
+    def planned():
+        run = client.get(f"{RUN}/current", headers=OWNER, params={"run_date": day}).json()["run"]
+        return {l["name"]: (D(l["planned_lily_qty"]), D(l["planned_marys_qty"])) for l in run["lines"]}
+
+    # Unticking something when nothing is planned yet makes no empty run.
+    assert send((garlic, 0, 0)).json() is None
+
+    # The vegetable market, then the chicken shop: both stay on the run.
+    assert send((garlic, 0.25, 0), (onion, 8, 2)).status_code == 200
+    r = send((chicken, 5, 3))
+    assert planned() == {"Garlic": (D("0.25"), 0), "Onion": (8, 2), "Chicken": (5, 3)}
+    assert D(next(l for l in r.json()["lines"] if l["name"] == "Chicken")["unit_price"]) == 300
+
+    # The owner's note on a line and on the run survive a change of quantity.
+    client.put(f"{RUN}/{day}", headers=OWNER, json={"note": "Go early", "lines": [
+        {"item_id": garlic["id"], "planned_lily_qty": 0.25},
+        {"item_id": onion["id"], "planned_lily_qty": 8, "planned_marys_qty": 2, "note": "small ones"},
+        {"item_id": chicken["id"], "planned_lily_qty": 5, "planned_marys_qty": 3, "is_fixed_price": True},
+    ]})
+    # 0 takes an item off; one that isn't sent isn't touched.
+    run = send((garlic, 0, 0), (onion, 6, 0)).json()
+    assert planned() == {"Onion": (6, 0), "Chicken": (5, 3)}
+    assert run["note"] == "Go early"
+    onion_line = next(l for l in run["lines"] if l["name"] == "Onion")
+    assert onion_line["note"] == "small ones"
+
+    # Already bought: a late edit from the order page changes nothing and adds no second line.
+    client.patch(f"{RUN}/lines/{onion_line['id']}/deliver-lily", headers=LILY, json={})
+    send((onion, 20, 0), (potato, 5, 0))
+    assert planned() == {"Onion": (6, 0), "Chicken": (5, 3), "Potato": (5, 0)}
+    send((onion, 0, 0))
+    assert "Onion" in planned()
+
+    # Only the owner, and only at Lily.
+    assert send((potato, 1, 0), headers=LILY).status_code == 403
+    assert send((potato, 1, 0), headers={**OWNER, "X-Branch": "mk"}).status_code == 400
+    assert planned()["Potato"] == (5, 0)
+
+
+def test_everyday_amounts_follow_the_item_and_vendors_say_how_goods_arrive(client):
+    assert _vendor(client, "Dairy")["on_morning_run"] is False
+    market = _vendor(client, "Sabzi", on_morning_run=True)
+    assert market["on_morning_run"] is True
+    r = client.patch(f"{INV}/vendors/{market['id']}", headers=OWNER, json={"phone": "99"})
+    assert r.json()["on_morning_run"] is True
+
+    garlic = _create_item(client, "Garlic", unit="g")
+
+    def edit(**fields):
+        r = client.patch(f"{INV}/items", headers=OWNER, json={"items": [{"id": garlic["id"], **fields}]})
+        assert r.status_code == 200, r.text
+        items = client.get(f"{INV}/items", headers=LILY).json()["items"]
+        return next(i for i in items if i["id"] == garlic["id"])
+
+    assert garlic["daily_qty"] is None
+    item = edit(daily_qty=250, daily_marys_qty=100)
+    assert (D(item["daily_qty"]), D(item["daily_marys_qty"])) == (250, 100)
+    # The same amount after g becomes kg, as stock and the alert level already are.
+    item = edit(unit="kg")
+    assert (D(item["daily_qty"]), D(item["daily_marys_qty"])) == (D("0.25"), D("0.1"))
+    item = edit(daily_qty=None, daily_marys_qty=None)
+    assert item["daily_qty"] is None and item["daily_marys_qty"] is None

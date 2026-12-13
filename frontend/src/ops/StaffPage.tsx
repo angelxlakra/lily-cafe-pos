@@ -1,5 +1,6 @@
 /** Owner: the staff list (people, not logins), their pay, and the café's attendance rules. */
 
+import { useUnsavedChanges, useWarnIfEdited } from '../hooks/useUnsavedChanges';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import LoadingSpinner from '../components/LoadingSpinner';
@@ -35,7 +36,7 @@ export default function StaffPage() {
 
   return (
     <div>
-      <h1>Staff</h1>
+      <h1>Staff list</h1>
       <p className="muted">The people who work here and what they're paid. Attendance is marked on the Attendance page.</p>
 
       <div className="ops-actions">
@@ -82,6 +83,7 @@ export default function StaffPage() {
 
 function StaffForm({ staff, onDone }: { staff: Staff | null; onDone: () => void }) {
   const [form, setForm] = useState<StaffIn>(staff ? { ...staff, phone: staff.phone ?? '' } : BLANK);
+  useWarnIfEdited(form);
   const save = useSaveStaff();
   const set = (patch: Partial<StaffIn>) => setForm(f => ({ ...f, ...patch }));
   const rateLabel = form.pay_type === 'daily' ? 'Daily rate (₹)' : form.pay_type === 'hourly' ? 'Hourly rate (₹)' : 'Monthly salary (₹)';
@@ -138,6 +140,8 @@ function Rules() {
   const save = useSaveSettings();
   const [form, setForm] = useState<StaffSettings | null>(null);
   useEffect(() => { if (query.data) setForm(query.data); }, [query.data]);
+  const key = (s: StaffSettings) => JSON.stringify({ ...s, paid_leaves_per_month: Number(s.paid_leaves_per_month) });
+  useUnsavedChanges(!!form && !!query.data && key(form) !== key(query.data));
   if (!form) return null;
   const set = (patch: Partial<StaffSettings>) => { save.reset(); setForm(f => f && { ...f, ...patch }); };
   const toggleDay = (d: number) => set({ weekly_offs: form.weekly_offs.includes(d) ? form.weekly_offs.filter(x => x !== d) : [...form.weekly_offs, d].sort() });

@@ -5,6 +5,7 @@
  * vendor by name from the daily sheet. See docs/INVENTORY_PLAN.md, item 4.
  */
 
+import { useWarnIfEdited } from '../hooks/useUnsavedChanges';
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import LoadingSpinner from '../components/LoadingSpinner';
@@ -50,7 +51,7 @@ export default function VendorsPage() {
       <div className="top">
         <div>
           <h1>Vendors</h1>
-          <p className="muted">Who you buy from, and the message each one gets from the Order page.</p>
+          <p className="muted">Who you buy from, and the message each one gets from Vendor orders.</p>
         </div>
         {editing !== 'new' && <button type="button" className="btn" onClick={() => setEditing('new')}>Add vendor</button>}
       </div>
@@ -68,7 +69,7 @@ export default function VendorsPage() {
                 <div>
                   <h2 id={`vendor-${vendor.id}`}>{vendor.name}</h2>
                   <p className="muted">
-                    {[vendor.phone ?? 'No phone', vendor.message_template ? 'Own message' : 'Default message'].join(' · ')}
+                    {[vendor.phone ?? 'No phone', vendor.on_morning_run ? 'Morning run' : 'Delivers to us', vendor.message_template ? 'Own message' : 'Default message'].join(' · ')}
                   </p>
                   {vendor.notes && <p className="notes">{vendor.notes}</p>}
                 </div>
@@ -85,7 +86,7 @@ export default function VendorsPage() {
       <OpsConfirm
         open={deleting !== null}
         title={`Delete ${deleting?.name}?`}
-        message="Past purchases keep the name. Items bought from them go back to Unassigned on the Order page. Typing the name again on the daily sheet brings them back."
+        message="Past purchases keep the name. Items bought from them go back to Unassigned in Vendor orders. Typing the name again on the daily sheet brings them back."
         confirmText="Delete vendor"
         cancelText="Keep"
         onClose={() => setDeleting(null)}
@@ -101,6 +102,8 @@ function VendorForm({ vendor, vendors, onDone }: { vendor?: Vendor; vendors: Ven
   const [phone, setPhone] = useState(vendor?.phone ?? '');
   const [notes, setNotes] = useState(vendor?.notes ?? '');
   const [template, setTemplate] = useState(vendor?.message_template ?? '');
+  const [onRun, setOnRun] = useState(vendor?.on_morning_run ?? false);
+  useWarnIfEdited([name, phone, notes, template, onRun]);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const templateRef = useRef<HTMLTextAreaElement>(null);
@@ -129,7 +132,7 @@ function VendorForm({ vendor, vendors, onDone }: { vendor?: Vendor; vendors: Ven
     if (!trimmed || twin || noItems) return;
     setSaving(true);
     setProblem(null);
-    const fields = { phone: phone.trim() || null, notes: notes.trim() || null, message_template: template.trim() || null };
+    const fields = { phone: phone.trim() || null, notes: notes.trim() || null, message_template: template.trim() || null, on_morning_run: onRun };
     try {
       if (vendor) await inventoryApi.updateVendor(vendor.id, { name: trimmed, ...fields });
       else await inventoryApi.createVendor(trimmed, fields);
@@ -159,6 +162,17 @@ function VendorForm({ vendor, vendors, onDone }: { vendor?: Vendor; vendors: Ven
           Notes
           <input value={notes} onChange={e => setNotes(e.target.value)} maxLength={500} placeholder="e.g. cash only, closed Sundays" />
         </label>
+        <div className="wide">
+          <div className="seg" role="group" aria-label="How their goods reach us">
+            <button type="button" aria-pressed={!onRun} onClick={() => setOnRun(false)}>Delivers to us</button>
+            <button type="button" aria-pressed={onRun} onClick={() => setOnRun(true)}>Morning run</button>
+          </div>
+          <p className="muted">
+            {onRun
+              ? 'We buy from them on the morning run. Vendor orders can send their items to it, split between Lily and Mary\'s.'
+              : 'They bring the order to Lily. Vendor orders writes their message.'}
+          </p>
+        </div>
       </div>
 
       <div className="tpl">

@@ -5,6 +5,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { inventoryApi } from '../api/inventory';
+import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import { useAuth } from '../hooks/useAuth';
 import { costingKeys } from '../hooks/useCosting';
 import { inventoryKeys, useInventoryItems } from '../hooks/useInventory';
@@ -83,6 +84,9 @@ export default function DailySheetPage() {
   const [jump, setJump] = useState<{ previous: number; next: number } | null>(null);
   const [pending, setPending] = useState<PendingLine[]>([]);
   const [error, setError] = useState<string | null>(null);
+
+  // A line still saving or refused counts: leaving would hide that it never saved.
+  useUnsavedChanges(!!picked || rateText !== '' || countText !== '' || pending.length > 0);
 
   const searchRef = useRef<HTMLInputElement>(null);
   const rateRef = useRef<HTMLInputElement>(null);
@@ -678,6 +682,7 @@ function SheetRow({ purchase, brand, presence, columns, editable, cols, onSaved 
   const [draft, setDraft] = useState<Draft | null>(null);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  useUnsavedChanges(draft != null || (confirmRemove && reason.trim() !== ''));
   const saved: Draft = { unitQty, rate: rate ?? undefined, count };
 
   /** `reasoned`: the held edit or removal was saved, so its reason line closes (a day-end save leaves it open). */

@@ -64,6 +64,9 @@ class InventoryItemUpdate(BaseModel):
     pack_unit: Optional[str] = Field(None, min_length=1, max_length=20)
     default_vendor_id: Optional[int] = None
     brand: Optional[str] = Field(None, min_length=1, max_length=100)
+    # Ordered every day, low or not; null clears.
+    daily_qty: Optional[Decimal] = Field(None, gt=0, max_digits=10, decimal_places=2)
+    daily_marys_qty: Optional[Decimal] = Field(None, gt=0, max_digits=10, decimal_places=2)
     # The price and MRP as typed ("₹58 / 400 g"); null clears. Owner-only, like every item write.
     typed_price: Optional[PackPriceIn] = None
     mrp: Optional[PackPriceIn] = None
@@ -87,6 +90,8 @@ class InventoryItem(InventoryItemBase):
     category_name: Optional[str] = None # Computed in API
     is_low_stock: bool # Computed property
     needs_setup: bool = False
+    daily_qty: Optional[Decimal] = None
+    daily_marys_qty: Optional[Decimal] = None
     last_counted: Optional[date] = None  # latest night it was checked or changed in a count
     has_recipe: bool = False  # made in the kitchen: it has its own recipe
     # Resolved price (app/utils/pricing.py): latest paid purchase, else the
@@ -201,6 +206,7 @@ class VendorCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
     phone: Optional[str] = Field(None, max_length=30)
     notes: Optional[str] = Field(None, max_length=500)
+    on_morning_run: bool = False
 
     # Owner only: ignored when staff add a vendor from the daily sheet.
     message_template: Optional[str] = Field(None, max_length=1000)
@@ -212,6 +218,7 @@ class VendorCreate(BaseModel):
 
 class VendorUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=100)
+    on_morning_run: bool = False  # only applied when sent; null is refused
     phone: Optional[str] = Field(None, max_length=30)
     notes: Optional[str] = Field(None, max_length=500)
     message_template: Optional[str] = Field(None, max_length=1000)

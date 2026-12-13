@@ -5,8 +5,9 @@
 
 import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Table, ClipboardText, Sun, Moon } from "@phosphor-icons/react";
+import { Table, ClipboardText, SquaresFour, Sun, Moon } from "@phosphor-icons/react";
 import { useTheme } from "../contexts/ThemeContext";
+import { getAuthToken, homePath } from "../api/client";
 
 interface BottomNavProps {
   className?: string;
@@ -28,6 +29,10 @@ export default function BottomNav({ className = "" }: BottomNavProps) {
       icon: <ClipboardText size={24} weight="duotone" />,
       label: "Orders",
     },
+    // An admin who opened Tables from the menu needs a way back; waiters aren't signed in.
+    ...(getAuthToken()
+      ? [{ path: homePath(), icon: <SquaresFour size={24} weight="duotone" />, label: "Admin" }]
+      : []),
   ];
 
   return (

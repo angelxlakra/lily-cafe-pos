@@ -108,9 +108,9 @@ export const tokenClaims = (): { role: string | null; branch: Branch } => {
   }
 };
 
-/** Where a login lands: Mary's Kitchen takes no orders, so it starts on its inventory. */
+/** Home for the branch being worked in: Mary's Kitchen takes no orders, so it starts on its inventory. */
 export const homePath = (): string =>
-  tokenClaims().branch === "mk" ? "/admin/ops/inventory" : "/admin/active-orders";
+  currentBranch() === "mk" ? "/admin/ops/inventory" : "/admin/active-orders";
 
 /** The branch the owner picked with the Lily / Mary's switch; null until they pick one. */
 export const getChosenBranch = (): Branch | null => {

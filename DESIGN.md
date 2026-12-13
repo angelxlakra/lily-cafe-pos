@@ -257,7 +257,8 @@ Tactile and confident, and sized for a thumb.
 - **Count input:** centred, bold 1.125rem numerals, spinners removed, max 100px wide. Used for inventory counts.
 
 ### Navigation
-- **Sidebar (counter and owner):** Espresso background, with a lily logo and a Quesha wordmark at 0.18em tracking over an uppercase caption. Items are 8px-rounded rows with icons, and it collapses to an icon rail with hover tooltips. It becomes an overlay drawer with a 50% black scrim below 1024px.
+- **Sidebar (every admin page):** Espresso background, with the lily logo and the branch name in Quesha. Daily jobs sit on top with icons; the rest are in groups that fold, one open at a time. The current page has a Roasted Coffee fill. It collapses to an icon rail, and below 1024px it is a drawer opened from More.
+- **Bottom bar (admin, below 1024px):** four daily jobs and More, the waiter bar's size and layout with the sidebar's Roasted Coffee fill on the current tab. For the owner, More carries the branch name.
 - **Bottom nav (waiter):** fixed and equal-width, with 24px icons over 12px semibold labels. The active tab has a Roasted Coffee gradient fill and a Cream Paper indicator bar along the top edge.
 
 ### Table Tile (signature)
