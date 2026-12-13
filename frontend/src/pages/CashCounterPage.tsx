@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react';
 import { LockOpen, LockKey, CheckCircle, Info } from '@phosphor-icons/react';
 import DenominationCounter, { DenominationKey, Denominations, denominationFields, denominationsTotal, emptyDenominations } from '../components/DenominationCounter';
 import { useCashCounterToday, useOpenCashCounter, useCloseCashCounter, useVerifyCashCounter, useReopenCashCounter, useCashCounterHistory } from '../hooks/useCashCounter';
+import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import { useAuth } from '../hooks/useAuth';
 import { toast } from '../utils/toast';
 import { formatCurrency } from '../utils/formatCurrency';
@@ -230,6 +231,7 @@ function OpenCounterForm() {
   const total = useMemo(() => {
     return denominationsTotal(denominations);
   }, [denominations]);
+  useUnsavedChanges(total > 0 || notes.trim() !== '');
 
   const shownTotal = useCountUp(total, { duration: 300 });
 
@@ -328,6 +330,7 @@ function CloseCounterForm({ counter }: { counter: any }) {
   const total = useMemo(() => {
     return denominationsTotal(denominations);
   }, [denominations]);
+  useUnsavedChanges(total > 0 || notes.trim() !== '');
 
   // Get expected closing balance
   const expectedClosing = counter.expected_closing ? parseFloat(counter.expected_closing) : parseFloat(counter.opening_balance) + (counter.cash_payments_total || 0);

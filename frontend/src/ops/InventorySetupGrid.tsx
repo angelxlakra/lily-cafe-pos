@@ -10,6 +10,7 @@
  * ~1,600 inputs. Paste from Google Sheets fills from the focused cell.
  */
 
+import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -266,13 +267,7 @@ export default function InventorySetupGrid({ onDone }: { onDone: () => void }) {
   }, [rows, originals]);
   const dirty = summary.updates.length > 0;
 
-  // Closing the tab with unsaved edits would lose an hour of setup.
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
+  useUnsavedChanges(dirty);
 
   useEffect(() => {
     if (!fullScreen) return;

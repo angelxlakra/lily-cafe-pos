@@ -3,6 +3,7 @@
  * Entries are never edited or deleted: "Correct this" adds a new entry that points at the old one.
  */
 
+import { okToLeave, useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import apiClient from '../api/client';
@@ -40,6 +41,10 @@ export default function WastePage() {
   const qc = useQueryClient();
   const [form, setForm] = useState<WasteIn>(blank);
   const [range, setRange] = useState({ start: daysAgo(30), end: '' });
+  // What the form was opened with: blank, or the entry being corrected.
+  const [start, setStart] = useState(form);
+  useUnsavedChanges(JSON.stringify(form) !== JSON.stringify(start));
+  const load = (f: WasteIn) => { setForm(f); setStart(f); };
   const formRef = useRef<HTMLFormElement>(null);
 
   const log = useQuery({
@@ -50,13 +55,14 @@ export default function WastePage() {
     mutationFn: (body: WasteIn) => apiClient.post<WasteEntry>('/waste', {
       ...body, consumed_by: body.consumed_by.trim() || null, made_by: body.made_by.trim() || null,
     }).then(r => r.data),
-    onSuccess: () => { setForm(blank()); qc.invalidateQueries({ queryKey: ['waste'] }); },
+    onSuccess: () => { load(blank()); qc.invalidateQueries({ queryKey: ['waste'] }); },
   });
 
   const set = (patch: Partial<WasteIn>) => { add.reset(); setForm(f => ({ ...f, ...patch })); };
   const correct = (e: WasteEntry) => {
+    if (!okToLeave()) return;
     add.reset();
-    setForm({ day: e.day, item: e.item, quantity: e.quantity, consumed_by: e.consumed_by ?? '', made_by: e.made_by ?? '', corrects_id: e.id });
+    load({ day: e.day, item: e.item, quantity: e.quantity, consumed_by: e.consumed_by ?? '', made_by: e.made_by ?? '', corrects_id: e.id });
     formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     formRef.current?.querySelector('input')?.focus({ preventScroll: true });
   };
@@ -81,7 +87,7 @@ export default function WastePage() {
           <button type="submit" className="btn" disabled={add.isPending}>
             {add.isPending ? 'Saving…' : form.corrects_id ? 'Save correction' : 'Add to log'}
           </button>
-          {form.corrects_id && <button type="button" className="btn ghost" onClick={() => setForm(blank())}>Cancel</button>}
+          {form.corrects_id && <button type="button" className="btn ghost" onClick={() => load(blank())}>Cancel</button>}
           {add.isSuccess && <span className="muted" role="status">Added #{add.data.id}.</span>}
         </div>
       </form>

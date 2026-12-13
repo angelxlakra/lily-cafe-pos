@@ -6,6 +6,7 @@
  * vendor setup never hides an alert. See docs/INVENTORY_PLAN.md, step 7.
  */
 
+import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -195,6 +196,7 @@ function VendorPhone({ vendor, canEdit }: { vendor: Vendor; canEdit: boolean }) 
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(vendor.phone ?? '');
+  useUnsavedChanges(editing && value !== (vendor.phone ?? ''));
   const [saving, setSaving] = useState(false);
   const inputId = `vendor-phone-${vendor.id}`;
 

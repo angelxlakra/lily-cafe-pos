@@ -4,6 +4,7 @@
  * The API enforces owner-only; the route and the ops bar hide it from others.
  */
 
+import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -92,6 +93,7 @@ function AddItem({ categories }: { categories: InventoryCategory[] }) {
   // "1 pcs = 500 g": blank means not set.
   const [packSize, setPackSize] = useState('');
   const [packUnit, setPackUnit] = useState('g');
+  useUnsavedChanges([name, cost, packSize].some(text => text.trim() !== ''));
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<string | null>(null);
 
@@ -207,6 +209,7 @@ function Categories({ categories }: { categories: InventoryCategory[] }) {
   const [newName, setNewName] = useState('');
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editName, setEditName] = useState('');
+  useUnsavedChanges(newName.trim() !== '' || (editingId !== null && editName !== categories.find(c => c.id === editingId)?.name));
   const [deleting, setDeleting] = useState<InventoryCategory | null>(null);
   const [notice, setNotice] = useState<{ id: number | 'new'; text: string } | null>(null);
 

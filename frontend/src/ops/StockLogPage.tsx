@@ -4,6 +4,7 @@
  * on the Daily sheet, not here.
  */
 
+import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import LoadingSpinner from '../components/LoadingSpinner';
@@ -171,6 +172,7 @@ function TransactionFormModal({ type, onClose }: { type: Action; onClose: () => 
   // Kept as the raw input string so 0 ("ran out") is a real value, not "empty".
   const [quantity, setQuantity] = useState('');
   const [notes, setNotes] = useState('');
+  useUnsavedChanges(itemId !== '' || quantity !== '' || notes.trim() !== '');
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   // Items grouped by category in count order, so a long list is scannable.

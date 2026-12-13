@@ -1,5 +1,6 @@
 // frontend/src/pages/SettingsPage.tsx
-import { useState, useEffect } from 'react'
+import { useUnsavedChanges } from '../hooks/useUnsavedChanges'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { Gear } from '@phosphor-icons/react'
 import { useSettings, useUpdateSettings } from '../api/settings'
@@ -95,52 +96,49 @@ function Section({ title, children }: SectionProps) {
 // Main page
 // ============================================================================
 
+const DEFAULTS: Settings = {
+  'restaurant.name': '',
+  'restaurant.address_line1': '',
+  'restaurant.address_line2': '',
+  'restaurant.phone': '',
+  'restaurant.email': '',
+  'restaurant.gstin': '',
+  'restaurant.fssai': '',
+  'app.max_tables': '15',
+  'app.gst_rate': '5.0',
+  'app.timezone': 'Asia/Kolkata',
+  'app.token_expiry_hours': '24',
+  'receipt.paper_size': '80mm',
+  'receipt.google_review_url': '',
+  'receipt.feedback_form_url': '',
+  'smtp.enabled': 'false',
+  'smtp.host': 'smtp.gmail.com',
+  'smtp.port': '587',
+  'smtp.username': '',
+  'smtp.sender_email': '',
+  'smtp.report_emails': '',
+}
+
 export default function SettingsPage() {
   const { data: settings, isLoading, isError } = useSettings()
   const updateMutation = useUpdateSettings()
 
-  // Section-level form state — each section saves independently
-  const [restaurant, setRestaurant] = useState<Settings>({})
-  const [appConfig, setAppConfig] = useState<Settings>({})
-  const [receipt, setReceipt] = useState<Settings>({})
-  const [smtp, setSmtp] = useState<Settings>({})
-
-  // Initialise form state when settings load
-  useEffect(() => {
-    if (!settings) return
-    setRestaurant({
-      'restaurant.name': settings['restaurant.name'] ?? '',
-      'restaurant.address_line1': settings['restaurant.address_line1'] ?? '',
-      'restaurant.address_line2': settings['restaurant.address_line2'] ?? '',
-      'restaurant.phone': settings['restaurant.phone'] ?? '',
-      'restaurant.email': settings['restaurant.email'] ?? '',
-      'restaurant.gstin': settings['restaurant.gstin'] ?? '',
-      'restaurant.fssai': settings['restaurant.fssai'] ?? '',
-    })
-    setAppConfig({
-      'app.max_tables': settings['app.max_tables'] ?? '15',
-      'app.gst_rate': settings['app.gst_rate'] ?? '5.0',
-      'app.timezone': settings['app.timezone'] ?? 'Asia/Kolkata',
-      'app.token_expiry_hours': settings['app.token_expiry_hours'] ?? '24',
-    })
-    setReceipt({
-      'receipt.paper_size': settings['receipt.paper_size'] ?? '80mm',
-      'receipt.google_review_url': settings['receipt.google_review_url'] ?? '',
-      'receipt.feedback_form_url': settings['receipt.feedback_form_url'] ?? '',
-    })
-    setSmtp({
-      'smtp.enabled': settings['smtp.enabled'] ?? 'false',
-      'smtp.host': settings['smtp.host'] ?? 'smtp.gmail.com',
-      'smtp.port': settings['smtp.port'] ?? '587',
-      'smtp.username': settings['smtp.username'] ?? '',
-      'smtp.sender_email': settings['smtp.sender_email'] ?? '',
-      'smtp.report_emails': settings['smtp.report_emails'] ?? '',
-    })
-  }, [settings])
+  // Only what was changed, over what's saved: saving one section leaves edits in the others alone.
+  const [edits, setEdits] = useState<Settings>({})
+  const saved: Settings = { ...DEFAULTS, ...settings }
+  useUnsavedChanges(Object.keys(edits).some((k) => edits[k] !== saved[k]))
+  const section = (prefix: string): Settings =>
+    Object.fromEntries(Object.keys(DEFAULTS).filter((k) => k.startsWith(prefix)).map((k) => [k, edits[k] ?? saved[k]]))
+  const restaurant = section('restaurant.')
+  const appConfig = section('app.')
+  const receipt = section('receipt.')
+  const smtp = section('smtp.')
 
   const save = async (sectionSettings: Settings, sectionName: string) => {
     try {
       await updateMutation.mutateAsync(sectionSettings)
+      // Keep anything typed while it was saving.
+      setEdits((e) => Object.fromEntries(Object.entries(e).filter(([k, v]) => sectionSettings[k] !== v)))
       toast.success(`${sectionName} saved`)
     } catch {
       toast.error(`Failed to save ${sectionName}`)
@@ -177,38 +175,38 @@ export default function SettingsPage() {
           <Field
             label="Restaurant Name"
             value={restaurant['restaurant.name'] ?? ''}
-            onChange={(v) => setRestaurant((s) => ({ ...s, 'restaurant.name': v }))}
+            onChange={(v) => setEdits((s) => ({ ...s, 'restaurant.name': v }))}
           />
           <Field
             label="Address Line 1"
             value={restaurant['restaurant.address_line1'] ?? ''}
-            onChange={(v) => setRestaurant((s) => ({ ...s, 'restaurant.address_line1': v }))}
+            onChange={(v) => setEdits((s) => ({ ...s, 'restaurant.address_line1': v }))}
           />
           <Field
             label="Address Line 2"
             value={restaurant['restaurant.address_line2'] ?? ''}
-            onChange={(v) => setRestaurant((s) => ({ ...s, 'restaurant.address_line2': v }))}
+            onChange={(v) => setEdits((s) => ({ ...s, 'restaurant.address_line2': v }))}
           />
           <Field
             label="Phone"
             value={restaurant['restaurant.phone'] ?? ''}
-            onChange={(v) => setRestaurant((s) => ({ ...s, 'restaurant.phone': v }))}
+            onChange={(v) => setEdits((s) => ({ ...s, 'restaurant.phone': v }))}
           />
           <Field
             label="Email"
             value={restaurant['restaurant.email'] ?? ''}
-            onChange={(v) => setRestaurant((s) => ({ ...s, 'restaurant.email': v }))}
+            onChange={(v) => setEdits((s) => ({ ...s, 'restaurant.email': v }))}
             type="email"
           />
           <Field
             label="GSTIN"
             value={restaurant['restaurant.gstin'] ?? ''}
-            onChange={(v) => setRestaurant((s) => ({ ...s, 'restaurant.gstin': v }))}
+            onChange={(v) => setEdits((s) => ({ ...s, 'restaurant.gstin': v }))}
           />
           <Field
             label="FSSAI"
             value={restaurant['restaurant.fssai'] ?? ''}
-            onChange={(v) => setRestaurant((s) => ({ ...s, 'restaurant.fssai': v }))}
+            onChange={(v) => setEdits((s) => ({ ...s, 'restaurant.fssai': v }))}
           />
         </div>
         <SaveButton onClick={() => save(restaurant, 'Restaurant Info')} isPending={updateMutation.isPending} />
@@ -220,13 +218,13 @@ export default function SettingsPage() {
           <Field
             label="Max Tables"
             value={appConfig['app.max_tables'] ?? '15'}
-            onChange={(v) => setAppConfig((s) => ({ ...s, 'app.max_tables': v }))}
+            onChange={(v) => setEdits((s) => ({ ...s, 'app.max_tables': v }))}
             type="number"
           />
           <Field
             label="GST Rate (%)"
             value={appConfig['app.gst_rate'] ?? '5.0'}
-            onChange={(v) => setAppConfig((s) => ({ ...s, 'app.gst_rate': v }))}
+            onChange={(v) => setEdits((s) => ({ ...s, 'app.gst_rate': v }))}
             type="number"
             step="0.5"
           />
@@ -234,7 +232,7 @@ export default function SettingsPage() {
             <label className="block text-sm font-medium text-neutral-text-dark mb-1">Timezone</label>
             <select
               value={appConfig['app.timezone'] ?? 'Asia/Kolkata'}
-              onChange={(e) => setAppConfig((s) => ({ ...s, 'app.timezone': e.target.value }))}
+              onChange={(e) => setEdits((s) => ({ ...s, 'app.timezone': e.target.value }))}
               className="w-full border border-neutral-border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-coffee-brown/30 focus:border-coffee-brown bg-white"
             >
               {TIMEZONES.map((tz) => (
@@ -247,7 +245,7 @@ export default function SettingsPage() {
           <Field
             label="Token Expiry (hours)"
             value={appConfig['app.token_expiry_hours'] ?? '24'}
-            onChange={(v) => setAppConfig((s) => ({ ...s, 'app.token_expiry_hours': v }))}
+            onChange={(v) => setEdits((s) => ({ ...s, 'app.token_expiry_hours': v }))}
             type="number"
             hint="How long login sessions last before requiring re-authentication"
           />
@@ -265,7 +263,7 @@ export default function SettingsPage() {
                 <button
                   key={size}
                   type="button"
-                  onClick={() => setReceipt((s) => ({ ...s, 'receipt.paper_size': size }))}
+                  onClick={() => setEdits((s) => ({ ...s, 'receipt.paper_size': size }))}
                   className={`px-5 py-2 rounded-md text-sm font-medium border transition-colors ${
                     receipt['receipt.paper_size'] === size
                       ? 'bg-coffee-brown text-white border-coffee-brown'
@@ -280,14 +278,14 @@ export default function SettingsPage() {
           <Field
             label="Google Review URL"
             value={receipt['receipt.google_review_url'] ?? ''}
-            onChange={(v) => setReceipt((s) => ({ ...s, 'receipt.google_review_url': v }))}
+            onChange={(v) => setEdits((s) => ({ ...s, 'receipt.google_review_url': v }))}
             placeholder="https://g.page/r/your-business-review"
             hint="Printed as a QR code on receipts"
           />
           <Field
             label="Feedback Form URL"
             value={receipt['receipt.feedback_form_url'] ?? ''}
-            onChange={(v) => setReceipt((s) => ({ ...s, 'receipt.feedback_form_url': v }))}
+            onChange={(v) => setEdits((s) => ({ ...s, 'receipt.feedback_form_url': v }))}
             placeholder="https://forms.gle/your-form-id"
             hint="Printed as a QR code on receipts"
           />
@@ -304,7 +302,7 @@ export default function SettingsPage() {
               id="smtp-enabled"
               checked={smtp['smtp.enabled'] === 'true'}
               onChange={(e) =>
-                setSmtp((s) => ({ ...s, 'smtp.enabled': e.target.checked ? 'true' : 'false' }))
+                setEdits((s) => ({ ...s, 'smtp.enabled': e.target.checked ? 'true' : 'false' }))
               }
               className="w-4 h-4 accent-coffee-brown"
             />
@@ -315,32 +313,32 @@ export default function SettingsPage() {
           <Field
             label="SMTP Host"
             value={smtp['smtp.host'] ?? ''}
-            onChange={(v) => setSmtp((s) => ({ ...s, 'smtp.host': v }))}
+            onChange={(v) => setEdits((s) => ({ ...s, 'smtp.host': v }))}
             placeholder="smtp.gmail.com"
           />
           <Field
             label="SMTP Port"
             value={smtp['smtp.port'] ?? '587'}
-            onChange={(v) => setSmtp((s) => ({ ...s, 'smtp.port': v }))}
+            onChange={(v) => setEdits((s) => ({ ...s, 'smtp.port': v }))}
             type="number"
           />
           <Field
             label="Username"
             value={smtp['smtp.username'] ?? ''}
-            onChange={(v) => setSmtp((s) => ({ ...s, 'smtp.username': v }))}
+            onChange={(v) => setEdits((s) => ({ ...s, 'smtp.username': v }))}
             placeholder="your@email.com"
           />
           <Field
             label="Sender Email"
             value={smtp['smtp.sender_email'] ?? ''}
-            onChange={(v) => setSmtp((s) => ({ ...s, 'smtp.sender_email': v }))}
+            onChange={(v) => setEdits((s) => ({ ...s, 'smtp.sender_email': v }))}
             type="email"
             placeholder="noreply@lilycafe.com"
           />
           <Field
             label="Report Recipients"
             value={smtp['smtp.report_emails'] ?? ''}
-            onChange={(v) => setSmtp((s) => ({ ...s, 'smtp.report_emails': v }))}
+            onChange={(v) => setEdits((s) => ({ ...s, 'smtp.report_emails': v }))}
             placeholder="owner@email.com,manager@email.com"
             hint="Comma-separated email addresses for inventory reports"
           />

@@ -3,6 +3,7 @@
  * Mary's confirms what arrived and may change the quantity. Both sides see the same log.
  */
 
+import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import apiClient from '../api/client';
@@ -33,6 +34,7 @@ function SendForm() {
   const [itemId, setItemId] = useState('');
   const [qty, setQty] = useState('');
   const [note, setNote] = useState('');
+  useUnsavedChanges(qty !== '' || note.trim() !== '');
   const items = useQuery({ queryKey: ['transfer-items'], queryFn: () => inventoryApi.getItems({ is_active: true }) });
   const chosen = items.data?.items.find(i => String(i.id) === itemId);
   const send = useMutation({
@@ -69,6 +71,7 @@ function ReceiveCell({ t }: { t: Transfer }) {
   const [qty, setQty] = useState(String(Number(t.quantity_sent)));
   const [note, setNote] = useState('');
   const changed = Number(qty) !== Number(t.quantity_sent);
+  useUnsavedChanges(changed || note.trim() !== '');
   const receive = useMutation({
     mutationFn: () => apiClient.post(`/marys/transfers/${t.id}/receive`, { quantity: Number(qty), note: note.trim() || null }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['transfers'] }),

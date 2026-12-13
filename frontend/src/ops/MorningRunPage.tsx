@@ -6,6 +6,7 @@
  * Itemized invoice pricing happens on Today's Daily Sheet (see MorningRunInvoiceCard).
  */
 
+import { okToLeave, useUnsavedChanges, useWarnIfEdited } from '../hooks/useUnsavedChanges';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CaretDown, Check, Copy, Plus, Trash } from '@phosphor-icons/react';
@@ -133,22 +134,22 @@ export default function MorningRunPage() {
           <button
             type="button"
             aria-pressed={!isTomorrow}
-            onClick={() => { setPickedDate(data.today); setMode('run'); }}
+            onClick={() => { if (!okToLeave()) return; setPickedDate(data.today); setMode('run'); }}
           >
             Today ({formatDayLabel(data.today)})
           </button>
           <button
             type="button"
             aria-pressed={isTomorrow}
-            onClick={() => { setPickedDate(data.tomorrow); if (canPlan) setMode('plan'); }}
+            onClick={() => { if (!okToLeave()) return; setPickedDate(data.tomorrow); if (canPlan) setMode('plan'); }}
           >
             Tomorrow ({formatDayLabel(data.tomorrow)})
           </button>
         </div>
         {canPlan && (
           <div className="seg" role="group" aria-label="View mode">
-            <button type="button" aria-pressed={!showPlan} onClick={() => setMode('run')}>Checklist</button>
-            <button type="button" aria-pressed={showPlan} onClick={() => setMode('plan')}>Edit plan</button>
+            <button type="button" aria-pressed={!showPlan} onClick={() => { if (!showPlan || okToLeave()) setMode('run'); }}>Checklist</button>
+            <button type="button" aria-pressed={showPlan} onClick={() => { if (showPlan || okToLeave()) setMode('plan'); }}>Edit plan</button>
           </div>
         )}
       </div>
@@ -241,6 +242,7 @@ function PlanEditor({
       locked: ln.status !== 'planned',
     })),
   );
+  useWarnIfEdited([note, rows]);
   const [pickId, setPickId] = useState('');
 
   const availableItems = useMemo(() => {
@@ -406,6 +408,7 @@ function ManagerRunChecklist({
   const [newItemId, setNewItemId] = useState('');
   const [newMarys, setNewMarys] = useState('0');
   const [newLily, setNewLily] = useState('1');
+  useUnsavedChanges(adding && newItemId !== '');
   const [reopened, setReopened] = useState<{ s1?: boolean; s2?: boolean; s3?: boolean }>({});
 
   if (!runId || lines.length === 0) {
@@ -621,6 +624,9 @@ function MarysDropRow({ line }: { line: MarketRunLine }) {
   const [editing, setEditing] = useState(false);
   const [bought, setBought] = useState(String(num(line.actual_bought_qty ?? line.planned_total_qty)));
   const [marysQty, setMarysQty] = useState(String(num(line.actual_marys_qty ?? line.planned_marys_qty)));
+  useUnsavedChanges(editing && (
+    Number(bought) !== num(line.actual_bought_qty ?? line.planned_total_qty)
+    || Number(marysQty) !== num(line.actual_marys_qty ?? line.planned_marys_qty)));
 
   const dropped = line.status === 'dropped_mk' || line.status === 'delivered_lily' || line.status === 'priced';
   const shownMarys = num(line.actual_marys_qty ?? line.planned_marys_qty);
@@ -694,6 +700,7 @@ function LilyDeliverRow({ line }: { line: MarketRunLine }) {
   const deliver = useDeliverToLily();
   const [editing, setEditing] = useState(false);
   const [lilyQty, setLilyQty] = useState(String(num(line.actual_lily_qty ?? line.planned_lily_qty)));
+  useUnsavedChanges(editing && Number(lilyQty) !== num(line.actual_lily_qty ?? line.planned_lily_qty));
 
   const delivered = line.status === 'delivered_lily' || line.status === 'priced';
   const shownLily = num(line.actual_lily_qty ?? line.planned_lily_qty);
@@ -787,6 +794,8 @@ function InvoicePriceRow({ line }: { line: MarketRunLine }) {
   const marys = num(line.actual_marys_qty ?? line.planned_marys_qty);
   const fixedRate = line.is_fixed_price ? num(line.unit_price ?? line.suggested_unit_price) : 0;
   const [totalText, setTotalText] = useState(() => (fixedRate > 0 ? String(Math.round(fixedRate * bought)) : ''));
+
+  useWarnIfEdited(totalText);
 
   const typedTotal = Number(totalText);
   const computedRate = bought > 0 && typedTotal > 0 ? Math.round((typedTotal / bought) * 100) / 100 : null;

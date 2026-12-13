@@ -3,6 +3,7 @@
 // Modal form for creating/editing menu items
 // ========================================
 
+import { useWarnIfEdited } from "../hooks/useUnsavedChanges";
 import { useState, FormEvent, useEffect } from "react";
 import {
   useCategories,
@@ -39,6 +40,8 @@ export default function MenuItemForm({ item, onClose }: MenuItemFormProps) {
   const [error, setError] = useState("");
   const [showNewCategory, setShowNewCategory] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState("");
+
+  useWarnIfEdited([name, description, price, selectedCategoryId, isVegetarian, isBeverage, isAvailable, newCategoryName]);
 
   const categoryList = categories || [];
 

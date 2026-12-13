@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { CaretDown, CaretLeft, CaretRight, SignOut, X } from "@phosphor-icons/react";
+import { forgetUnsaved, okToLeave } from "../hooks/useUnsavedChanges";
 import { useAuth } from "../hooks/useAuth";
 import { currentBranch, pickBranch } from "../api/client";
 import { useSidebar } from "../context/SidebarContext";
@@ -133,7 +134,12 @@ export default function Sidebar({ groups, isOwner }: { groups: NavGroup[]; isOwn
               {([["lily", "Lily Cafe"], ["mk", "Mary's"]] as const).map(([b, label]) => {
                 const on = marys === (b === "mk");
                 return (
-                  <button key={b} type="button" aria-pressed={on} onClick={() => pickBranch(b)}
+                  <button key={b} type="button" aria-pressed={on} onClick={() => {
+                      if (on || !okToLeave()) return;
+                      // Or the reload asks again, and cancelling that would leave this form open on the other branch.
+                      forgetUnsaved();
+                      pickBranch(b);
+                    }}
                     className={`px-2 min-h-11 lg:min-h-10 ${on ? ACTIVE : IDLE}`}>
                     {label}
                   </button>
@@ -189,7 +195,7 @@ export default function Sidebar({ groups, isOwner }: { groups: NavGroup[]; isOwn
           <ThemeToggle />
           <button
             type="button"
-            onClick={() => { logout(); navigate("/login", { replace: true }); }}
+            onClick={() => { if (!okToLeave()) return; logout(); navigate("/login", { replace: true }); }}
             aria-label={rail ? "Logout" : undefined}
             title={rail ? "Logout" : undefined}
             className={`${row} flex-1 ${IDLE}`}

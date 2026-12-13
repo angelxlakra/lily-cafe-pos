@@ -3,6 +3,7 @@ import AdminBottomBar from "./AdminBottomBar";
 import Sidebar from "./Sidebar";
 import { useSidebar } from "../context/SidebarContext";
 import { currentBranch, tokenClaims } from "../api/client";
+import { useLeaveGuard } from "../hooks/useUnsavedChanges";
 import { navFor } from "../utils/adminNav";
 
 /**
@@ -11,6 +12,7 @@ import { navFor } from "../utils/adminNav";
  * --admin-side and --admin-bar say how much room they take, for anything a page pins to the screen.
  */
 export default function AdminLayout() {
+  useLeaveGuard();
   const { isCollapsed } = useSidebar();
   // The token knows the role at once, so owner pages don't pop in after /auth/verify.
   const isOwner = tokenClaims().role === "owner";

@@ -5,6 +5,7 @@
  * vendor by name from the daily sheet. See docs/INVENTORY_PLAN.md, item 4.
  */
 
+import { useWarnIfEdited } from '../hooks/useUnsavedChanges';
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import LoadingSpinner from '../components/LoadingSpinner';
@@ -101,6 +102,7 @@ function VendorForm({ vendor, vendors, onDone }: { vendor?: Vendor; vendors: Ven
   const [phone, setPhone] = useState(vendor?.phone ?? '');
   const [notes, setNotes] = useState(vendor?.notes ?? '');
   const [template, setTemplate] = useState(vendor?.message_template ?? '');
+  useWarnIfEdited([name, phone, notes, template]);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const templateRef = useRef<HTMLTextAreaElement>(null);

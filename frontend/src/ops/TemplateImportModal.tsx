@@ -6,6 +6,7 @@
  * named afterwards and can be retried.
  */
 
+import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { inventoryApi } from '../api/inventory';
@@ -37,6 +38,7 @@ export default function TemplateImportModal({
   const [templateText, setTemplateText] = useState('');
   const [parsedItems, setParsedItems] = useState<ParsedItem[]>([]);
   const [error, setError] = useState<string | null>(null);
+  useUnsavedChanges(templateText.trim() !== '' && step !== 'complete');
   const [progress, setProgress] = useState(0);
   const [result, setResult] = useState<{
     categoriesCreated: number;

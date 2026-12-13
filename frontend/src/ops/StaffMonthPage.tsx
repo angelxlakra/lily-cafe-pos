@@ -6,6 +6,7 @@
  * P + P, P + 1/2, 1/2, PL, Off, and Overtime hours (owner only).
  */
 
+import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import { useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, DotsThreeVertical, PencilSimple, Trash, WhatsappLogo } from '@phosphor-icons/react';
@@ -58,6 +59,10 @@ export default function StaffMonthPage() {
   const [editingAdv, setEditingAdv] = useState<Advance | null>(null);
   const [advAmount, setAdvAmount] = useState('');
   const [advNote, setAdvNote] = useState('');
+
+  useUnsavedChanges(
+    (!!menuDay && (menuStatus !== menuDay.status || Number(menuOt) !== Number(menuDay.overtime_hours)))
+    || (!!advDay && (Number(advAmount) !== Number(editingAdv?.amount ?? 0) || advNote !== (editingAdv?.note ?? ''))));
 
   const data = query.data;
 

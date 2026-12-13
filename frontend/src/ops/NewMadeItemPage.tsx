@@ -1,3 +1,4 @@
+import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useCreateItem, useInventoryCategories, useInventoryItems } from '../hooks/useInventory';
@@ -12,6 +13,7 @@ export default function NewMadeItemPage() {
   const create = useCreateItem();
   const items = useInventoryItems({ is_active: false });
   const [name, setName] = useState('');
+  useUnsavedChanges(name.trim() !== '');
   const [unit, setUnit] = useState('kg');
   const [categoryId, setCategoryId] = useState('');
 
