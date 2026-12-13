@@ -2,7 +2,7 @@
  * Per-staff whole-month attendance & advances sheet (LaborBook style).
  *
  * Every day of the selected month is listed in one scrollable sheet and can be
- * updated directly with a single tap (A / P) or via the more menu (⋮) for
+ * updated directly with a single tap (P / A) or via the more menu (⋮) for
  * P + P, P + 1/2, 1/2, PL, Off, and Overtime hours (owner only).
  */
 
@@ -240,21 +240,21 @@ export default function StaffMonthPage() {
                             <div className="lb-quick">
                               <button
                                 type="button"
-                                className={markClass('absent')}
-                                aria-label={`Absent, ${fmtDayLong(row.day)}`}
-                                disabled={saveDay.isPending}
-                                onClick={() => quickMark(row, 'absent')}
-                              >
-                                A
-                              </button>
-                              <button
-                                type="button"
                                 className={markClass('present')}
                                 aria-label={`Present, ${fmtDayLong(row.day)}`}
                                 disabled={saveDay.isPending}
                                 onClick={() => quickMark(row, 'present')}
                               >
                                 P
+                              </button>
+                              <button
+                                type="button"
+                                className={markClass('absent')}
+                                aria-label={`Absent, ${fmtDayLong(row.day)}`}
+                                disabled={saveDay.isPending}
+                                onClick={() => quickMark(row, 'absent')}
+                              >
+                                A
                               </button>
                             </div>
                           ) : (
