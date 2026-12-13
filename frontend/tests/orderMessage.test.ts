@@ -1,7 +1,7 @@
 // Run with: npm test
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { expandTemplate, greeting, groupOrders, parseOrderQuantity, renderMessage, suggestQuantity, unitFor } from '../src/utils/orderMessage.ts';
+import { expandTemplate, greeting, groupOrders, parseOrderQuantity, renderMessage, showAmount, startQuantity, suggestQuantity, unitFor } from '../src/utils/orderMessage.ts';
 
 const item = (over: Record<string, unknown>) => ({
   id: 1, name: 'Chicken boneless', unit: 'kg', current_quantity: '1', min_threshold: '3',
@@ -18,25 +18,45 @@ test('a suggestion gets back to twice the alert level, in amounts a vendor sells
   assert.equal(suggestQuantity(item({ count_mode: 'presence', unit: 'yes/no' })), null);
 });
 
-test('low items group by vendor, by name, with Unassigned last', () => {
-  const vendors = [{ id: 7, name: 'Raju Chicken Centre' }, { id: 3, name: 'Lakshmi Dairy' }];
+test('each vendor lists everyday items, then low ones, then the rest', () => {
+  const vendors = [{ id: 7, name: 'Raju Chicken Centre' }, { id: 3, name: 'Lakshmi Dairy' }, { id: 1, name: 'A Packaging' }, { id: 2, name: 'Sells nothing yet' }];
   const groups = groupOrders([
     item({ id: 1, name: 'Chicken boneless', default_vendor_id: 7 }),
     item({ id: 2, name: 'Paneer', default_vendor_id: 3 }),
     item({ id: 3, name: 'Garbage bags' }),
-    item({ id: 4, name: 'Milk', default_vendor_id: 3 }),
-    item({ id: 5, name: 'Plenty of salt', is_low_stock: false, default_vendor_id: 3 }),
-    item({ id: 6, name: 'Retired', is_active: false }),
-    item({ id: 7, name: 'Vendor since deleted', default_vendor_id: 99 }),
+    item({ id: 4, name: 'Milk', default_vendor_id: 3, daily_qty: '5.00' }), // low as well: listed once
+    item({ id: 5, name: 'Curd', is_low_stock: false, default_vendor_id: 3, daily_marys_qty: '1.00' }),
+    item({ id: 6, name: 'Butter', is_low_stock: false, default_vendor_id: 3 }),
+    item({ id: 7, name: 'Retired', is_active: false }),
+    item({ id: 8, name: 'Vendor since deleted', default_vendor_id: 99 }),
+    item({ id: 9, name: 'Cups', is_low_stock: false, default_vendor_id: 1 }),
   ], vendors);
 
-  assert.deepEqual(groups.map(g => g.vendor?.name ?? 'Unassigned'), ['Lakshmi Dairy', 'Raju Chicken Centre', 'Unassigned']);
-  assert.deepEqual(groups[0].items.map(i => i.name), ['Paneer', 'Milk']);
-  assert.deepEqual(groups[2].items.map(i => i.name), ['Garbage bags', 'Vendor since deleted']);
+  // Nothing due from A Packaging, so it comes after the vendors with something to order.
+  assert.deepEqual(groups.map(g => g.vendor?.name ?? 'Unassigned'), ['Lakshmi Dairy', 'Raju Chicken Centre', 'A Packaging', 'Unassigned']);
+  const names = (list: { name: string }[]) => list.map(i => i.name);
+  assert.deepEqual(names(groups[0].daily), ['Milk', 'Curd']);
+  assert.deepEqual(names(groups[0].low), ['Paneer']);
+  assert.deepEqual(names(groups[0].more), ['Butter']);
+  assert.deepEqual(names(groups[3].low), ['Garbage bags', 'Vendor since deleted']);
 });
 
-test('nothing low, nothing to order', () => {
+test('an item with no vendor and nothing due makes no Unassigned card', () => {
   assert.deepEqual(groupOrders([item({ is_low_stock: false })], []), []);
+});
+
+test('an everyday item starts at its amount, or more when it has also run low', () => {
+  assert.equal(startQuantity(item({ is_low_stock: false, daily_qty: '0.25' })), 0.25);
+  assert.equal(startQuantity(item({ daily_qty: '0.25' })), 5);
+  assert.equal(startQuantity(item({ daily_qty: '8' })), 8);
+  assert.equal(startQuantity(item({ is_low_stock: false })), null);
+});
+
+test('part of a kilo or litre is said in grams or ml', () => {
+  assert.equal(showAmount(0.25, 'kg'), '250 g');
+  assert.equal(showAmount(0.5, 'L'), '500 ml');
+  assert.equal(showAmount(1.5, 'kg'), '1.5 kg');
+  assert.equal(showAmount(0.5, 'bottle'), '0.5 bottles');
 });
 
 test('the message reads like the owner wrote it', () => {

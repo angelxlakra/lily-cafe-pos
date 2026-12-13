@@ -8,7 +8,7 @@
 
 import { okToLeave, useUnsavedChanges, useWarnIfEdited } from '../hooks/useUnsavedChanges';
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { CaretDown, Check, Copy, Plus, Trash } from '@phosphor-icons/react';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { useAuth } from '../hooks/useAuth';
@@ -20,6 +20,7 @@ import { toast } from '../utils/toast';
 import {
   type MarketRunLine,
   type PlanLinePayload,
+  isFixedPrice,
   useAddMarketRunLine,
   useDeliverToLily,
   useDropAtMarys,
@@ -64,7 +65,8 @@ interface DraftPlanRow {
 export default function MorningRunPage() {
   const { isOwner, branch } = useAuth();
   const marysBranch = branch === 'mk';
-  const [pickedDate, setPickedDate] = useState<string | undefined>(undefined);
+  const [params] = useSearchParams(); // Vendor orders links straight to the day it filled
+  const [pickedDate, setPickedDate] = useState<string | undefined>(params.get('day') ?? undefined);
   const query = useMarketRun(pickedDate);
   const itemsQuery = useInventoryItems({ is_active: true });
 
@@ -160,6 +162,7 @@ export default function MorningRunPage() {
         <PlanEditor
           key={`${data.run_date}:${run?.id ?? 'new'}:${run?.lines.length ?? 0}`}
           runDate={data.run_date}
+          isTomorrow={isTomorrow}
           initialNote={run?.note ?? ''}
           existingLines={run?.lines ?? []}
           items={itemsQuery.data?.items ?? []}
@@ -217,12 +220,14 @@ function MarysRunView({ lines }: { lines: MarketRunLine[] }) {
 
 function PlanEditor({
   runDate,
+  isTomorrow,
   initialNote,
   existingLines,
   items,
   onSaved,
 }: {
   runDate: string;
+  isTomorrow: boolean;
   initialNote: string;
   existingLines: MarketRunLine[];
   items: { id: number; name: string; unit: string; brand?: string | null; is_active?: boolean }[];
@@ -253,10 +258,9 @@ function PlanEditor({
   const addItem = (idStr: string) => {
     const it = items.find(i => String(i.id) === idStr);
     if (!it) return;
-    const isChicken = it.name.toLowerCase().includes('chicken');
     setRows(prev => [
       ...prev,
-      { item_id: it.id, name: it.name, unit: it.unit, marys: '0', lily: '1', is_fixed_price: isChicken, note: '', locked: false },
+      { item_id: it.id, name: it.name, unit: it.unit, marys: '0', lily: '1', is_fixed_price: isFixedPrice(it.name), note: '', locked: false },
     ]);
     setPickId('');
   };
@@ -295,7 +299,10 @@ function PlanEditor({
   return (
     <form className="mr-card" onSubmit={handleSave}>
       <h2>Plan split for {formatDayLabel(runDate)}</h2>
-      <p className="muted">Set Mary's Kitchen and Lily Cafe quantities. Total to buy at the market adds up automatically.</p>
+      <p className="muted">
+        Set Mary's Kitchen and Lily Cafe quantities. Total to buy at the market adds up automatically.{' '}
+        {isTomorrow && <><Link to="/admin/ops/order">Vendor orders</Link> can fill this in, with what's low already ticked.</>}
+      </p>
 
       <div className="mr-add-row">
         <select

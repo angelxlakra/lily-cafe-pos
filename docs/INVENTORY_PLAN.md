@@ -209,6 +209,28 @@ Check these when reading. All are cheap to change.
 
 ## Next up
 
+**New (2026-12-13): one flow from count to order to morning run.** Status: built on `pre-release`.
+The owners used to check stock in the app, copy an old WhatsApp message, trim it and type amounts,
+then build the morning run separately. Now Vendor orders is the one place tomorrow is prepared.
+
+- **Count.** A row says "Low" as soon as the number typed is under the alert level. The saved screen
+  lists what's low by vendor and leads to Vendor orders.
+- **Vendor orders.** Per vendor: everyday items and low items, ticked, then the rest of what they
+  sell behind "Show all". Ticks and amounts write the message. Edits are kept on the phone for that
+  day, so a trip to WhatsApp doesn't lose them.
+- **Everyday items** (`inventory_items.daily_qty`, `daily_marys_qty`): "garlic, 250 g", ordered low
+  or not. Set and removed under "Change everyday items" on the vendor's card, owner only. An
+  everyday item that is also low starts at whichever amount is more.
+- **Vendor type** (`vendors.on_morning_run`): "Delivers to us" (message only) or "Morning run"
+  (message, a Lily / Mary's split, and "Add to run"). Existing vendors start as "Delivers to us".
+- **`PATCH /market-runs/{date}`** changes only the items sent; 0 takes one off. Other vendors' items,
+  notes and anything already bought are left alone. The Morning run page keeps its own full editor
+  (`PUT`), which replaces every line not yet bought.
+- Once a vendor is on tomorrow's run, the card shows the run rather than fresh suggestions. Something
+  everyday or low that isn't on it reads "not on the run".
+- Left out: filling today's run from Vendor orders (use the Morning run page), and a Mary's amount
+  for yes/no items.
+
 **New (2026-12-07): the December batch.** Agreed with the owners on 2026-12-06/07. Seven pieces:
 six for Lily Cafe built in parallel (one PR each to `pre-release`), then Mary's Kitchen on top.
 Each session updates only its own bullet's **Status:** line below.

@@ -14,9 +14,10 @@ import CountRow from './CountRow';
 import CountReviewSheet from './CountReviewSheet';
 import { describeApiError } from '../utils/apiError';
 import { useDialogFocus } from '../hooks/useDialogFocus';
-import { bigDifferenceItems, isPresence } from '../utils/countQuantity';
+import { bigDifferenceItems, isLowAt, isPresence } from '../utils/countQuantity';
 import { clearCountDraft, loadCountDraft, saveCountDraft, type CountEntries } from '../utils/countDraft';
-import type { CountResult, CountSheetGroup } from '../types/inventory';
+import { groupOrders } from '../utils/orderMessage';
+import type { CountResult, CountSheetGroup, InventoryItem } from '../types/inventory';
 import './ops.css';
 
 const groupKey = (group: CountSheetGroup) => String(group.category?.id ?? 'none');
@@ -186,10 +187,11 @@ export default function CountPage() {
           <p>Saved at {formatTime(at)} by {count.counted_by}.</p>
           <p><b>{count.items_checked} checked · {count.items_changed} changed · {count.items_skipped} not counted</b></p>
           {count.emailed && <p className="muted">A report is on its way to the owner by email.</p>}
+          <LowTonight items={items.filter(item => isLowAt(item, counts[item.id] ?? Number(item.current_quantity)))} byVendor={branch !== 'mk'} />
           {/* Low stock exists to drive ordering: the count ends on the order messages. Mary's buys nothing itself. */}
           {branch !== 'mk' && (
             <button type="button" onClick={() => navigate('/admin/ops/order')} className="btn">
-              Send tonight's order
+              Order for tomorrow
             </button>
           )}
           <button type="button" onClick={() => navigate('/admin/ops/inventory')} className="btn ghost">
@@ -441,6 +443,27 @@ function CategoryJumpSheet({
           })}
         </ul>
       </div>
+    </div>
+  );
+}
+
+/** What the count found low, by who it's bought from: the list the order starts with. */
+function LowTonight({ items, byVendor }: { items: InventoryItem[]; byVendor: boolean }) {
+  const { data: vendors = [] } = useQuery({
+    queryKey: ['inventory', 'vendors'], queryFn: inventoryApi.getVendors, enabled: byVendor,
+  });
+  if (items.length === 0) return <p>Nothing is low.</p>;
+  const names = (list: InventoryItem[]) => list.map(item => item.name).join(', ');
+  const groups = groupOrders(items.map(item => ({ ...item, is_low_stock: true })), byVendor ? vendors : [])
+    .map(group => ({ vendor: group.vendor, items: [...group.daily, ...group.low] }));
+  return (
+    <div className="done-low">
+      <h2>{items.length} {items.length === 1 ? 'item is' : 'items are'} low</h2>
+      {groups.map(group => (
+        <p key={group.vendor?.id ?? 0}>
+          {byVendor && <b>{group.vendor?.name ?? 'No vendor set'}: </b>}{names(group.items)}
+        </p>
+      ))}
     </div>
   );
 }

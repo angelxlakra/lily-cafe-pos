@@ -50,6 +50,10 @@ class PlanUpsertIn(BaseModel):
     lines: list[PlanLineIn] = Field(default_factory=list)
 
 
+class PlanMergeIn(BaseModel):
+    lines: list[PlanLineIn] = Field(..., min_length=1)
+
+
 class DropMarysIn(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     actual_bought_qty: Optional[Decimal] = Field(None, gt=0, max_digits=10, decimal_places=2)
@@ -271,6 +275,57 @@ def upsert_run_plan(
             continue
         seen.add(spec.item_id)
         db.add(_make_line(db, run.id, spec))
+
+    db.flush()
+    db.refresh(run)
+    _refresh_run_status(run)
+    db.commit()
+    db.refresh(run)
+    return _run_out(db, run, marys_only=False)
+
+
+@router.patch("/{run_date}")
+def merge_run_plan(
+    run_date: date,
+    body: PlanMergeIn,
+    db: Session = Depends(get_db),
+    branch: str = Depends(current_branch),
+    current_user: TokenData = Depends(get_current_user),
+):
+    """Add one vendor's items to the plan from Vendor orders, without rebuilding it.
+
+    Only the items sent change: a quantity sets it, 0 takes the item off. The rest
+    of the run, its note and anything already bought are left alone, so the chicken
+    shop can be added after the vegetable market. Returns null if there is no run
+    and nothing to add.
+    """
+    _require_owner(current_user, "plan a morning market run")
+    _require_lily(branch, "plan a morning market run")
+
+    specs = {spec.item_id: spec for spec in body.lines}
+    wanted = {i for i, spec in specs.items() if spec.planned_marys_qty + spec.planned_lily_qty > 0}
+    run = db.query(MarketRun).filter(MarketRun.run_date == run_date).first()
+    if run is None:
+        if not wanted:
+            return None
+        run = MarketRun(run_date=run_date, created_by=current_user.username)
+        db.add(run)
+        db.flush()
+
+    done: set[int] = {ln.item_id for ln in run.lines if ln.status != "planned"}
+    for line in list(run.lines):
+        spec = specs.get(line.item_id)
+        if spec is None or line.status != "planned":
+            continue
+        if line.item_id in wanted and line.item_id not in done:
+            line.planned_marys_qty = spec.planned_marys_qty
+            line.planned_lily_qty = spec.planned_lily_qty
+            done.add(line.item_id)
+        else:
+            db.delete(line)
+    for item_id in specs:
+        if item_id in wanted and item_id not in done:
+            db.add(_make_line(db, run.id, specs[item_id]))
 
     db.flush()
     db.refresh(run)

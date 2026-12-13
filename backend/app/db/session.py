@@ -112,6 +112,8 @@ _INVENTORY_ADDED_COLUMNS = {
         "mrp_unit": "VARCHAR(20)",
         "branch": "VARCHAR(20) DEFAULT 'lily' NOT NULL",
         "source_item_id": "INTEGER",
+        "daily_qty": "NUMERIC(10, 2)",
+        "daily_marys_qty": "NUMERIC(10, 2)",
     },
     "inventory_transactions": {
         "total_amount": "NUMERIC(10, 2)",
@@ -127,6 +129,7 @@ _INVENTORY_ADDED_COLUMNS = {
     },
     "vendors": {
         "message_template": "VARCHAR(1000)",
+        "on_morning_run": "BOOLEAN DEFAULT 0 NOT NULL",
         "archived_at": "DATETIME",
         "branch": "VARCHAR(20) DEFAULT 'lily' NOT NULL",
     },

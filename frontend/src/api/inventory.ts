@@ -27,7 +27,7 @@ import type {
   TransactionType
 } from '../types/inventory';
 
-export type VendorFields = Pick<Vendor, 'phone' | 'notes' | 'message_template'>;
+export type VendorFields = Pick<Vendor, 'phone' | 'notes' | 'message_template' | 'on_morning_run'>;
 
 /** A count writes a line per item plus adjustments in one commit; it outlasts the global 10s timeout. */
 const COUNT_SAVE_TIMEOUT_MS = 60_000;

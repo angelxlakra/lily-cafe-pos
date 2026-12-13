@@ -312,6 +312,7 @@ def _check_vendors(db: Session, vendor_ids: set) -> None:
 # Columns that can't hold NULL; sending null for one is a client error, not a 500.
 _REQUIRED_ITEM_FIELDS = ("name", "unit", "min_threshold", "count_mode", "is_active")
 _CENT = Decimal("0.01")
+_DAILY_FIELDS = ("daily_qty", "daily_marys_qty")
 # Item fields that can move what a dish costs.
 _PRICE_KEYS = {"cost_per_unit", "unit", "pack_size", "pack_unit", "is_active", "is_presence"}
 
@@ -325,6 +326,8 @@ def _apply_presence_rules(item: InventoryItem) -> None:
     """A yes/no item has no unit, price or pack, and alerts when out (0 < 1)."""
     if item.is_presence:
         item.unit, item.min_threshold, item.cost_per_unit = "yes/no", Decimal(1), None
+        item.daily_qty = item.daily_qty and Decimal(1)
+        item.daily_marys_qty = item.daily_marys_qty and Decimal(1)
         item.pack_size = item.pack_unit = None
 
 def _log_setup_adjustment(db: Session, item: InventoryItem, before: Decimal, notes: str, username: str) -> bool:
@@ -355,6 +358,9 @@ def _convert_to_unit(item: InventoryItem, new_unit: str, sent: dict, stock_sent:
         item.current_quantity = _to_cents(convert(item.current_quantity, old_unit, new_unit))
     if "min_threshold" not in sent:
         item.min_threshold = _to_cents(convert(item.min_threshold, old_unit, new_unit))
+    for key in _DAILY_FIELDS:
+        if key not in sent and getattr(item, key) is not None:
+            setattr(item, key, _to_cents(convert(getattr(item, key), old_unit, new_unit)))
     # The price needs nothing here: it is kept as typed, and the model works out
     # the per-unit cache again for the new unit (no rounding to paise).
 
@@ -401,7 +407,8 @@ def bulk_update_items(
         if _apply_packs(item, packs, row):
             moved_ids.add(item.id)
         _apply_presence_rules(item)
-        item.needs_setup = False  # the owner has now looked at it
+        if row.model_fields_set - {"id", *_DAILY_FIELDS}:
+            item.needs_setup = False  # the owner has now looked at it (an everyday amount alone isn't that)
         if row.current_quantity is not None:
             item.current_quantity = row.current_quantity  # clamped by the model for yes/no
         if _log_setup_adjustment(db, item, before, "Setup grid", current_user.username):

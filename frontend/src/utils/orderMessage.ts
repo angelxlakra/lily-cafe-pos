@@ -1,9 +1,10 @@
 // Pure helpers for the end-of-count order messages. Tested in tests/orderMessage.test.ts.
 //
-// Low stock exists to drive ordering: the low items, grouped by each one's
-// default vendor, become one paste-ready message per vendor. Items with no
-// vendor collect under "Unassigned" at the bottom: still visible, still
-// orderable. Quantities are suggestions to edit, never a calculation to trust.
+// Low stock exists to drive ordering: each vendor's everyday and low items
+// become one paste-ready message, with the rest of what they sell to add from.
+// Due items with no vendor collect under "Unassigned" at the bottom: still
+// visible, still orderable. Quantities are suggestions to edit, never a
+// calculation to trust.
 
 export interface OrderItem {
   id: number;
@@ -15,6 +16,8 @@ export interface OrderItem {
   is_active: boolean;
   is_low_stock: boolean;
   default_vendor_id?: number | null;
+  daily_qty?: number | string | null;
+  daily_marys_qty?: number | string | null;
 }
 
 export interface OrderVendor {
@@ -22,13 +25,22 @@ export interface OrderVendor {
   name: string;
   phone?: string | null;
   message_template?: string | null;
+  on_morning_run?: boolean;
 }
 
 export interface OrderGroup<T extends OrderItem = OrderItem> {
   /** null = Unassigned. */
   vendor: OrderVendor | null;
-  items: T[];
+  /** Ordered every day, low or not. */
+  daily: T[];
+  /** Below the alert level, and not already in daily. */
+  low: T[];
+  /** Everything else they sell. */
+  more: T[];
 }
+
+export const isDaily = (item: Pick<OrderItem, 'daily_qty' | 'daily_marys_qty'>) =>
+  Number(item.daily_qty ?? 0) + Number(item.daily_marys_qty ?? 0) > 0;
 
 /** Units bought by the hundred rather than one at a time. */
 const SMALL_UNITS = new Set(['g', 'ml']);
@@ -47,21 +59,35 @@ export function suggestQuantity(item: Pick<OrderItem, 'unit' | 'current_quantity
   return rounded > 0 ? rounded : step;
 }
 
-/** Low, active items grouped by default vendor: vendors by name, Unassigned last. */
+/**
+ * What to order for Lily before anyone changes it: the everyday amount, or what
+ * brings a low item back up, whichever is more. null = nothing suggested.
+ */
+export function startQuantity(item: OrderItem): number | null {
+  const most = Math.max(Number(item.daily_qty ?? 0), item.is_low_stock ? suggestQuantity(item) ?? 0 : 0);
+  return most > 0 ? most : null;
+}
+
+/**
+ * Active items by default vendor. Vendors with something due come first, then
+ * by name; Unassigned is last, and only there when something in it is due.
+ */
 export function groupOrders<T extends OrderItem>(items: T[], vendors: OrderVendor[]): OrderGroup<T>[] {
-  const known = new Map(vendors.map(vendor => [vendor.id, vendor]));
-  const groups = new Map<number | null, T[]>();
+  const groups = new Map<number | null, OrderGroup<T>>(
+    [...vendors, null].map(vendor => [vendor?.id ?? null, { vendor, daily: [], low: [], more: [] }]),
+  );
   for (const item of items) {
-    if (!item.is_active || !item.is_low_stock) continue;
-    const key = item.default_vendor_id != null && known.has(item.default_vendor_id) ? item.default_vendor_id : null;
-    groups.set(key, [...(groups.get(key) ?? []), item]);
+    if (!item.is_active) continue;
+    const group = groups.get(item.default_vendor_id ?? null) ?? groups.get(null)!;
+    group[isDaily(item) ? 'daily' : item.is_low_stock ? 'low' : 'more'].push(item);
   }
-  const named = [...groups.entries()]
-    .filter(([key]) => key !== null)
-    .map(([key, groupItems]) => ({ vendor: known.get(key as number)!, items: groupItems }))
-    .sort((a, b) => a.vendor.name.localeCompare(b.vendor.name));
-  const unassigned = groups.get(null);
-  return unassigned ? [...named, { vendor: null, items: unassigned }] : named;
+  const due = (group: OrderGroup<T>) => group.daily.length + group.low.length > 0;
+  return [...groups.values()]
+    .filter(group => due(group) || (group.vendor && group.more.length > 0))
+    .sort((a, b) =>
+      Number(a.vendor === null) - Number(b.vendor === null)
+      || Number(due(b)) - Number(due(a))
+      || (a.vendor?.name ?? '').localeCompare(b.vendor?.name ?? ''));
 }
 
 /** "Good evening" at the end of the night's count, whatever time it is. */
@@ -91,9 +117,19 @@ export interface OrderLine {
   quantity: number | null;
 }
 
+const SMALLER: Record<string, string> = { kg: 'g', l: 'ml' };
+
+/** An amount as a vendor says it: 5 kg, 3 bottles, and 250 g rather than 0.25 kg. */
+export function showAmount(quantity: number, unit: string): string {
+  const smaller = SMALLER[unit.trim().toLowerCase()];
+  return smaller && quantity > 0 && quantity < 1
+    ? `${showNumber(quantity * 1000)} ${smaller}`
+    : `${showNumber(quantity)} ${unitFor(unit, quantity)}`;
+}
+
 /** One order line, the same for every vendor: "• Onion — 5 kg", or the name alone. */
 export function orderLine(line: OrderLine): string {
-  return line.quantity == null ? `• ${line.name}` : `• ${line.name} — ${showNumber(line.quantity)} ${unitFor(line.unit, line.quantity)}`;
+  return line.quantity == null ? `• ${line.name}` : `• ${line.name} — ${showAmount(line.quantity, line.unit)}`;
 }
 
 /** Today's message, used when a vendor has no template of their own. */

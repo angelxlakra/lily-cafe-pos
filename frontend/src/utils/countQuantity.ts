@@ -37,6 +37,9 @@ export function parseQty(input: string): number | null {
   return Number(text);
 }
 
+/** Below the alert level at this count. The server's rule (is_low_stock), on a number not saved yet. */
+export const isLowAt = (item: { min_threshold: number | string }, counted: number) => counted < Number(item.min_threshold);
+
 /** Flag a change only if the count at least doubled or halved... */
 export const BIG_DIFFERENCE_RATIO = 2;
 /** ...and only the few most extreme, so the list stays short enough to read. */
