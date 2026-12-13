@@ -1,7 +1,7 @@
-from typing import Literal, Optional, List
+from typing import Annotated, Literal, Optional, List
 from datetime import date, datetime
 from decimal import Decimal
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 from app.models.inventory_models import TransactionType
 
 # Category Schemas
@@ -22,6 +22,19 @@ class InventoryCategory(InventoryCategoryBase):
 
     class Config:
         from_attributes = True
+
+class PackPriceIn(BaseModel):
+    """"₹58 for a 400 g pack": what the owner knows, rather than a price per unit."""
+    price: Decimal = Field(..., gt=0)
+    pack_quantity: Decimal = Field(..., gt=0)
+    pack_unit: str = Field(..., min_length=1, max_length=20)
+
+class PriceBill(BaseModel):
+    """An approved purchase price as billed: ₹480 for 4 kg (2 packs)."""
+    total: Decimal
+    quantity: Decimal
+    unit: str
+    pack_count: Optional[Decimal] = None
 
 # Item Schemas
 class InventoryItemBase(BaseModel):
@@ -51,6 +64,9 @@ class InventoryItemUpdate(BaseModel):
     pack_unit: Optional[str] = Field(None, min_length=1, max_length=20)
     default_vendor_id: Optional[int] = None
     brand: Optional[str] = Field(None, min_length=1, max_length=100)
+    # The price and MRP as typed ("₹58 / 400 g"); null clears. Owner-only, like every item write.
+    typed_price: Optional[PackPriceIn] = None
+    mrp: Optional[PackPriceIn] = None
 
 class BulkItemUpdate(InventoryItemUpdate):
     """One changed row from the setup grid. Only the fields sent are changed."""
@@ -78,6 +94,10 @@ class InventoryItem(InventoryItemBase):
     current_price: Optional[Decimal] = None
     price_source: Optional[Literal["purchase", "typed"]] = None
     price_as_of: Optional[datetime] = None  # purchase date; None for a typed price
+    price_bill: Optional[PriceBill] = None  # a purchase price as billed
+    typed_price: Optional[PackPriceIn] = None  # as the owner typed it
+    mrp: Optional[PackPriceIn] = None
+    mrp_rate: Optional[Decimal] = None  # MRP per the item's unit, unrounded
 
     class Config:
         from_attributes = True
@@ -111,8 +131,12 @@ class PurchaseCreate(BaseModel):
     # Default vendor for lines that don't name one — one bill, one vendor.
     vendor_id: Optional[int] = None
 
+# Why a purchase line was edited or deleted; required from everyone, kept in its edit history.
+EditReason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+
 class PurchaseEdit(BaseModel):
-    """A same-day correction to one purchase line. Only the fields sent change."""
+    """A same-day correction to one purchase line. Only the fields sent change; `reason` is required."""
+    reason: EditReason
     quantity: Optional[Decimal] = Field(None, gt=0)
     total_amount: Optional[Decimal] = Field(None, ge=0, max_digits=10, decimal_places=2)
     vendor_id: Optional[int] = None
@@ -178,13 +202,35 @@ class VendorCreate(BaseModel):
     phone: Optional[str] = Field(None, max_length=30)
     notes: Optional[str] = Field(None, max_length=500)
 
+    # Owner only: ignored when staff add a vendor from the daily sheet.
+    message_template: Optional[str] = Field(None, max_length=1000)
+
+    @field_validator("message_template")
+    @classmethod
+    def _template_lists_items(cls, v):
+        return _check_template(v)
+
 class VendorUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=100)
     phone: Optional[str] = Field(None, max_length=30)
     notes: Optional[str] = Field(None, max_length=500)
+    message_template: Optional[str] = Field(None, max_length=1000)
+
+    @field_validator("message_template")
+    @classmethod
+    def _template_lists_items(cls, v):
+        return _check_template(v)
+
+def _check_template(v: Optional[str]) -> Optional[str]:
+    """Blank means the default message. A template must say where the items go."""
+    v = (v or "").strip() or None
+    if v is not None and "{items}" not in v:
+        raise ValueError("The message needs {items} where the order lines go")
+    return v
 
 class Vendor(VendorCreate):
     id: int
+    archived_at: Optional[datetime] = None
     created_at: Optional[datetime] = None
 
     class Config:
@@ -278,9 +324,3 @@ class CountResult(CountSummary):
     skipped_item_names: List[str]
     emailed: bool
 
-
-class PackPriceIn(BaseModel):
-    """"₹58 for a 100 g pack": what the owner knows, rather than a price per unit."""
-    price: Decimal = Field(..., gt=0)
-    pack_quantity: Decimal = Field(..., gt=0)
-    pack_unit: str = Field(..., min_length=1, max_length=20)

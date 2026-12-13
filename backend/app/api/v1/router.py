@@ -2,7 +2,9 @@
 API v1 Router - Combines all endpoint routers.
 """
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
+
+from app.api.deps import current_branch, lily_only
 
 from app.api.v1.endpoints import (
     ask,
@@ -18,21 +20,44 @@ from app.api.v1.endpoints import (
     print_jobs,
     settings,
     costing,
+    attendance,
+    waste,
+    batches,
+    marys,
+    market_runs,
 )
 
 api_router = APIRouter()
 
-# Include all endpoint routers with their prefixes and tags
-api_router.include_router(auth.router, prefix="/auth", tags=["authentication"])
-api_router.include_router(categories.router, prefix="/categories", tags=["categories"])
-api_router.include_router(menu.router, prefix="/menu", tags=["menu"])
-api_router.include_router(orders.router, prefix="/orders", tags=["orders"])
-api_router.include_router(admin.router, prefix="/admin", tags=["admin"])
-api_router.include_router(config.router, prefix="/config", tags=["config"])
-api_router.include_router(inventory.router, prefix="/inventory", tags=["inventory"])
-api_router.include_router(cash_counter.router, prefix="/cash-counter", tags=["cash-counter"])
-api_router.include_router(analytics.router, prefix="/analytics", tags=["analytics"])
-api_router.include_router(print_jobs.router, prefix="/print-jobs", tags=["print-relay"])
-api_router.include_router(settings.router, prefix="/settings", tags=["settings"])
-api_router.include_router(costing.router, prefix="/costing", tags=["costing"])
-api_router.include_router(ask.router, prefix="/ask", tags=["ask"])
+# Every router names its branch scope; there is no default, so a new router
+# can't silently hand Lily's rows to a Mary's Kitchen login.
+#   branched: data belongs to one branch, every query filtered by the request's branch.
+#   lily:     Lily Cafe only (orders, menu, billing, settings...): a Mary's login gets 403.
+#   shared:   the same for both branches (login, item categories).
+_SCOPES = {
+    "branched": [Depends(current_branch)],
+    "lily": [Depends(lily_only)],
+    "shared": [],
+}
+_ROUTERS = [
+    (auth, "/auth", "authentication", "shared"),
+    (categories, "/categories", "categories", "shared"),
+    (menu, "/menu", "menu", "lily"),
+    (orders, "/orders", "orders", "lily"),
+    (admin, "/admin", "admin", "lily"),
+    (config, "/config", "config", "lily"),
+    (inventory, "/inventory", "inventory", "branched"),
+    (cash_counter, "/cash-counter", "cash-counter", "branched"),
+    (analytics, "/analytics", "analytics", "lily"),
+    (print_jobs, "/print-jobs", "print-relay", "lily"),
+    (settings, "/settings", "settings", "lily"),
+    (costing, "/costing", "costing", "branched"),
+    (batches, "/batches", "batches", "branched"),
+    (ask, "/ask", "ask", "lily"),
+    (attendance, "/staff", "staff", "branched"),
+    (waste, "/waste", "waste", "branched"),
+    (marys, "/marys", "marys-kitchen", "branched"),
+    (market_runs, "/market-runs", "market-runs", "branched"),
+]
+for module, prefix, tag, scope in _ROUTERS:
+    api_router.include_router(module.router, prefix=prefix, tags=[tag], dependencies=_SCOPES[scope])

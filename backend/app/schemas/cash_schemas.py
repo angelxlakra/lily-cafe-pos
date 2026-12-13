@@ -44,6 +44,10 @@ class DailyCashCounterClose(BaseModel):
 class DailyCashCounterVerify(BaseModel):
     owner_password: str = Field(..., max_length=72)
 
+
+class DailyCashCounterReopen(BaseModel):
+    owner_password: Optional[str] = Field(None, max_length=72)
+
 class DailyCashCounter(DailyCashCounterBase):
     id: int
     opening_balance: Decimal

@@ -53,6 +53,8 @@ class IngredientInput:
     # A kitchen-made item with an unpriced ingredient: its price is only partial,
     # so the line reads as a gap rather than a cheap price.
     incomplete: bool = False
+    # MRP per stock unit, for the discount only; never part of the cost.
+    mrp_per_unit: Decimal | None = None
 
 
 @dataclass
@@ -84,6 +86,10 @@ class IngredientLine:
     reason: str | None = None
     # A yes/no item: shown on the recipe, covered by overheads, never a gap.
     is_presence: bool = False
+    # The price per stock unit unrounded (unit_price is to the paisa), for "₹145 / kg".
+    exact_unit_price: Decimal | None = None
+    # What this line would cost at MRP; None when the item has no MRP or the line isn't costed.
+    mrp_cost: Decimal | None = None
 
 
 @dataclass
@@ -114,6 +120,9 @@ class CostBreakdown:
     suggested_price: Decimal | None
     is_complete: bool = True
     warnings: list[str] = field(default_factory=list)
+    # The discount against MRP, over the lines that have one: their cost at MRP and what they actually cost.
+    mrp_cost: Decimal | None = None
+    mrp_actual_cost: Decimal | None = None
 
 
 def _known_unit(unit: str) -> bool:
@@ -212,6 +221,8 @@ def compute(
                 price_source=ing.price_source if ing.incomplete or not price_missing else None,
                 price_as_of=None if price_missing else ing.price_as_of,
                 reason=reason,
+                exact_unit_price=None if price_missing else price,
+                mrp_cost=money(qty_in_stock_unit * Decimal(ing.mrp_per_unit)) if reason is None and ing.mrp_per_unit else None,
             )
         )
 
@@ -262,6 +273,7 @@ def compute(
             warnings.append("Selling price is below cost")
 
     is_complete = not any(line.reason for line in lines)
+    with_mrp = [line for line in lines if line.mrp_cost is not None]
 
     suggested_price = None
     target = None
@@ -291,6 +303,8 @@ def compute(
         suggested_price=suggested_price,
         is_complete=is_complete,
         warnings=warnings,
+        mrp_cost=sum((l.mrp_cost for l in with_mrp), Decimal("0")) if with_mrp else None,
+        mrp_actual_cost=sum((l.line_cost for l in with_mrp), Decimal("0")) if with_mrp else None,
     )
 
 

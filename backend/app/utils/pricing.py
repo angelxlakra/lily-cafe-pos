@@ -4,7 +4,7 @@ One order of precedence, no blending:
 
 1. The unit price of the item's most recent purchase that was paid for
    (total_amount > 0) and whose price the owner has approved: total ÷ quantity, in the item's own unit.
-2. Otherwise the typed ``cost_per_unit``, if it is above 0.
+2. Otherwise the typed price ("₹58 / 400 g", read at full precision), if it is above 0.
 3. Otherwise no price. A stored 0 is a placeholder, not "free" — 98 live
    items were created at 0.00.
 
@@ -46,7 +46,7 @@ PRICE_REJECTED = "rejected"
 _PRICE_PLACES = Decimal("0.0001")
 
 
-def unit_price(total_amount, quantity) -> Optional[Decimal]:
+def unit_price(total_amount, quantity, exact: bool = False) -> Optional[Decimal]:
     """What one unit cost on this purchase line.
 
     None when no total was entered, or when the quantity is not positive
@@ -58,7 +58,8 @@ def unit_price(total_amount, quantity) -> Optional[Decimal]:
     quantity = Decimal(quantity)
     if quantity <= 0:
         return None
-    return (Decimal(total_amount) / quantity).quantize(_PRICE_PLACES)
+    price = Decimal(total_amount) / quantity
+    return price if exact else price.quantize(_PRICE_PLACES)
 
 
 def quantity_in(t: InventoryTransaction, item_unit: str) -> Optional[Decimal]:
@@ -79,17 +80,19 @@ class ResolvedPrice:
     price: Optional[Decimal]
     source: Optional[str]           # "purchase", "typed" or None
     as_of: Optional[datetime]       # when the purchase was made; None for typed
+    bill: Optional[dict] = None     # a purchase price as billed: total, quantity, unit, pack_count
 
     def as_dict(self) -> dict:
-        return {"current_price": self.price, "price_source": self.source, "price_as_of": self.as_of}
+        return {"current_price": self.price, "price_source": self.source, "price_as_of": self.as_of, "price_bill": self.bill}
 
 
 NO_PRICE = ResolvedPrice(None, None, None)
 
 
 def _typed(item: InventoryItem) -> ResolvedPrice:
-    if item.cost_per_unit is not None and Decimal(item.cost_per_unit) > 0:
-        return ResolvedPrice(Decimal(item.cost_per_unit), SOURCE_TYPED, None)
+    rate = item.price_per_unit()
+    if rate is not None and rate > 0:
+        return ResolvedPrice(rate, SOURCE_TYPED, None)
     return NO_PRICE
 
 
@@ -137,9 +140,14 @@ def resolve(item: InventoryItem, latest_purchase: Optional[InventoryTransaction]
     if item.is_presence:
         return NO_PRICE  # a yes/no item has no quantity to price against
     if latest_purchase is not None:
-        price = unit_price(latest_purchase.total_amount, quantity_in(latest_purchase, item.unit))
+        # Costing reads it unrounded; displays round their own copy.
+        price = unit_price(latest_purchase.total_amount, quantity_in(latest_purchase, item.unit), exact=True)
         if price is not None and price > 0:
-            return ResolvedPrice(price, SOURCE_PURCHASE, latest_purchase.created_at)
+            bill = {
+                "total": latest_purchase.total_amount, "quantity": latest_purchase.quantity,
+                "unit": latest_purchase.unit or item.unit, "pack_count": latest_purchase.pack_count,
+            }
+            return ResolvedPrice(price, SOURCE_PURCHASE, latest_purchase.created_at, bill)
     return _typed(item)
 
 

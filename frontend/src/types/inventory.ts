@@ -36,6 +36,14 @@ export interface InventoryItem {
   price_source?: 'purchase' | 'typed' | null;
   /** Purchase date behind a purchase price. */
   price_as_of?: string | null;
+  /** A purchase price as billed: ₹480 for 4 kg. */
+  price_bill?: { total: number | string; quantity: number | string; unit: string; pack_count?: number | string | null } | null;
+  /** The price as typed: ₹58 / 400 g. */
+  typed_price?: TypedPack | null;
+  /** MRP printed on the pack, as typed; a reference only, never costs anything. */
+  mrp?: TypedPack | null;
+  /** MRP per the item's unit. */
+  mrp_rate?: number | string | null;
   brand?: string | null;
   /** Made in the kitchen: has a recipe of its own. */
   has_recipe?: boolean;
@@ -45,6 +53,13 @@ export interface InventoryItem {
   default_vendor_id?: number | null;
   created_at: string;
   updated_at?: string;
+}
+
+/** "₹58 / 400 g" as stored: amount, pack quantity, pack unit. */
+export interface TypedPack {
+  price: number | string;
+  pack_quantity: number | string;
+  pack_unit: string;
 }
 
 /** Counted with a number, or answered yes/no. */
@@ -72,6 +87,10 @@ export interface InventoryItemUpdate {
   pack_unit?: string | null;
   default_vendor_id?: number | null;
   brand?: string | null;
+  /** The price as typed; null clears it. */
+  typed_price?: TypedPack | null;
+  /** Owner only. null clears it. */
+  mrp?: TypedPack | null;
 }
 
 /** One changed row from the setup grid; only the fields sent change. */
@@ -84,7 +103,7 @@ export interface LowStockItem extends InventoryItem {
   percentage_remaining: number;
 }
 
-export type TransactionType = 'PURCHASE' | 'USAGE' | 'ADJUSTMENT';
+export type TransactionType = 'PURCHASE' | 'USAGE' | 'ADJUSTMENT' | 'BATCH';
 
 export interface InventoryTransaction {
   id: number;
@@ -133,6 +152,8 @@ export interface Purchase {
   created_at: string;
   /** Whether the owner has approved this line's price: pending ones don't move the item's price yet. */
   price_status?: 'approved' | 'pending' | 'rejected';
+  /** PURCHASE, or TRANSFER for stock Mary's received from Lily. */
+  transaction_type?: string;
 }
 
 /** The owners' columns for one item on a day's sheet, in the item's unit. Null = not worked out. */
@@ -153,6 +174,22 @@ export interface PurchaseDay {
   items: Record<string, DayItemColumns>;
   /** Today's sheet; past days are read-only (and owner-only). */
   editable: boolean;
+  /** Every edit and delete of this day's lines, oldest first, with its reason. */
+  edit_history: PurchaseEditEntry[];
+}
+
+/** One edit or delete of a purchase line. `changes` holds [old, new] per changed field; a delete's new is null. */
+export interface PurchaseEditEntry {
+  id: number;
+  purchase_id: number;
+  item_name: string;
+  action: 'edit' | 'delete';
+  /** The unit `changes.quantity` is in. */
+  unit: string;
+  changes: Partial<Record<'quantity' | 'total_amount' | 'pack_count' | 'vendor_name' | 'notes', [string | null, string | null]>>;
+  reason: string;
+  actor: string;
+  created_at: string;
 }
 
 export interface Vendor {
@@ -160,6 +197,8 @@ export interface Vendor {
   name: string;
   phone?: string | null;
   notes?: string | null;
+  /** The order message, with {vendor}, {date}, {items}, {greeting}. Blank = the default. */
+  message_template?: string | null;
 }
 
 export interface UsageItem {

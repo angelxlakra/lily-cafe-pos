@@ -6,7 +6,8 @@ from datetime import date, datetime
 from decimal import Decimal
 import os
 
-from app.db.session import get_db
+from app.db.session import branch_of, get_db
+from app.api.v1.endpoints.marys import sales_cash
 from app.models.cash_models import DENOMINATIONS, DailyCashCounter
 from app.models.models import Payment, PaymentMethod
 from app.schemas import cash_schemas
@@ -18,6 +19,23 @@ from app.core import business_day
 from app.schemas import TokenData
 
 router = APIRouter()
+
+
+def _cash_in(db: Session, day: date) -> tuple[Decimal, int]:
+    """Cash taken on `day`, in rupees, and how many takings made it up.
+
+    Lily: the day's cash payments on bills. Mary's Kitchen takes no orders here,
+    so its cash is the day's daily sales record.
+    """
+    if branch_of(db) == "mk":
+        cash = sales_cash(db, day)
+        return cash, int(cash > 0)
+    total, count = db.query(func.sum(Payment.amount), func.count(Payment.id)).filter(
+        Payment.payment_method == PaymentMethod.CASH,
+        business_day.on_business_day(Payment.created_at, day),
+    ).one()
+    # Payment amount is in paise (integer), convert to decimal rupees
+    return Decimal(total or 0) / 100, count or 0
 
 
 def _require_own_day(current_user: TokenData, day: date, action: str) -> None:
@@ -109,14 +127,7 @@ def close_cash_counter(
     # v0.2 Patch - Calculate closing_balance from denomination counts
     closing_balance = Decimal(sum(getattr(data, f"closing_{k}") * v for k, v in DENOMINATIONS.items()))
 
-    # Get total cash payments for the day
-    cash_payments = db.query(func.sum(Payment.amount)).filter(
-        Payment.payment_method == PaymentMethod.CASH,
-        business_day.on_business_day(Payment.created_at, data.date)
-    ).scalar() or 0
-
-    # Payment amount is in paise (integer), convert to decimal rupees
-    cash_payments_rupees = Decimal(cash_payments) / 100
+    cash_payments_rupees, _ = _cash_in(db, data.date)
 
     expected_closing = counter.opening_balance + cash_payments_rupees
     variance = closing_balance - expected_closing
@@ -186,11 +197,7 @@ def get_today_counter(
     
     if counter:
         # Calculate cash payments so far
-        cash_payments = db.query(func.sum(Payment.amount)).filter(
-            Payment.payment_method == PaymentMethod.CASH,
-            business_day.on_business_day(Payment.created_at, today)
-        ).scalar() or 0
-        cash_payments_rupees = Decimal(cash_payments) / 100
+        cash_payments_rupees, _ = _cash_in(db, today)
 
         # Convert ORM model to Pydantic model
         counter_model = cash_schemas.DailyCashCounter.model_validate(counter)
@@ -273,13 +280,7 @@ def get_counter_for_day(
 
     counter = db.query(DailyCashCounter).filter(DailyCashCounter.date == day).first()
 
-    cash_sum, cash_count = db.query(
-        func.sum(Payment.amount), func.count(Payment.id)
-    ).filter(
-        Payment.payment_method == PaymentMethod.CASH,
-        business_day.on_business_day(Payment.created_at, day)
-    ).one()
-    cash_payments_rupees = Decimal(cash_sum or 0) / 100
+    cash_payments_rupees, cash_count = _cash_in(db, day)
 
     prev_counter = db.query(DailyCashCounter.date).filter(
         DailyCashCounter.date < day
@@ -302,30 +303,34 @@ def get_counter_for_day(
         "next_date": next_counter[0] if next_counter else None,
     }
 
-@router.post("/reopen/{counter_id}",response_model=cash_schemas.DailyCashCounter)
+@router.post("/reopen/{counter_id}", response_model=cash_schemas.DailyCashCounter)
 def reopen_cash_counter(
     counter_id: int,
-    reopen_data: cash_schemas.DailyCashCounterVerify,
+    reopen_data: Optional[cash_schemas.DailyCashCounterReopen] = None,
     db: Session = Depends(get_db),
     current_user: TokenData = Depends(get_current_user),
 ):
     """
-    Reopen a closed cash counter so the cash can be recounted.
+    Reopen a closed or verified cash counter so the cash can be recounted.
 
-    Authorized by the owner password, like verification, and likewise
-    requires a login so the action is attributable.
+    Only the owner can reopen a counter: either directly with an owner login,
+    or by entering the owner password on today's counter.
     """
     counter = db.query(DailyCashCounter).filter(DailyCashCounter.id == counter_id).first()
     if not counter:
         raise HTTPException(status_code=404, detail="Counter not found")
 
-    # Can only reopen closed counters (not verified ones)
-    if counter.status not in ['closed_pending_verification']:
-        raise HTTPException(status_code=400, detail="Can only reopen counters pending verification")
+    _require_own_day(current_user, counter.date, "reopen a cash counter")
 
-    # Verify owner password using bcrypt hash
-    if not verify_password(reopen_data.owner_password, settings.OWNER_PASSWORD_HASH):
-        raise HTTPException(status_code=401, detail="Incorrect owner password")
+    if counter.status == "open":
+        raise HTTPException(status_code=400, detail="Counter is already open")
+
+    password = reopen_data.owner_password if reopen_data else None
+    if password:
+        if not verify_password(password, settings.OWNER_PASSWORD_HASH):
+            raise HTTPException(status_code=401, detail="Incorrect owner password")
+    elif not access.is_owner(current_user):
+        access.require_owner(current_user, "reopen a closed cash counter")
 
     # Reset counter to "open" state - clear closing data
     counter.closing_balance = None
@@ -343,11 +348,7 @@ def reopen_cash_counter(
     db.refresh(counter)
 
     # Calculate cash payments for response
-    cash_payments = db.query(func.sum(Payment.amount)).filter(
-        Payment.payment_method == PaymentMethod.CASH,
-        business_day.on_business_day(Payment.created_at, counter.date)
-    ).scalar() or 0
-    cash_payments_rupees = Decimal(cash_payments) / 100
+    cash_payments_rupees, _ = _cash_in(db, counter.date)
 
     # Convert to dict and add cash_payments_total
     counter_model = cash_schemas.DailyCashCounter.model_validate(counter)

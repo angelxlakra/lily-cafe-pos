@@ -1,10 +1,11 @@
-from sqlalchemy import Column, Integer, String, Numeric, Boolean, ForeignKey, DateTime, Date, Enum, event, select
+from sqlalchemy import Column, Integer, String, Numeric, Boolean, ForeignKey, DateTime, Date, Enum, event, inspect, select
 from decimal import Decimal
 
 from sqlalchemy.orm import relationship, validates
 from sqlalchemy.sql import func
 import enum
 from app.db.session import Base
+from app.utils.units import compatible, pack_rate
 
 
 PRESENCE = "presence"
@@ -53,6 +54,19 @@ class InventoryItem(Base):
     default_vendor_id = Column(Integer, ForeignKey("vendors.id"), nullable=True)
     # "Amul", "Nashik": which make of the item this is. Free text, shown beside the name.
     brand = Column(String(100), nullable=True)
+    # The price as the owner typed it: "₹58 / 400 g" is 58, 400, "g". Costing
+    # reads it at full precision; cost_per_unit is kept in step (below) as a
+    # 4-place cache for the SQL that multiplies by it.
+    price_amount = Column(Numeric(12, 4), nullable=True)
+    price_qty = Column(Numeric(12, 4), nullable=True)
+    price_unit = Column(String(20), nullable=True)
+    # MRP printed on the pack, typed the same way. A reference only: never costs anything.
+    mrp_amount = Column(Numeric(12, 4), nullable=True)
+    mrp_qty = Column(Numeric(12, 4), nullable=True)
+    mrp_unit = Column(String(20), nullable=True)
+    branch = Column(String(20), nullable=False, default="lily", server_default="lily")
+    # At Mary's: the Lily item this one was first transferred from.
+    source_item_id = Column(Integer, nullable=True, index=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
     
@@ -86,9 +100,51 @@ class InventoryItem(Base):
     def is_presence(self) -> bool:
         return self.count_mode == PRESENCE
 
+    def price_per_unit(self) -> Decimal | None:
+        """The typed price per this item's unit, unrounded; the bare cost_per_unit for rows typed before the pack form."""
+        if self.price_amount is not None:
+            return pack_rate(self.price_amount, self.price_qty, self.price_unit, self.unit, self.pack_size, self.pack_unit)
+        return None if self.cost_per_unit is None else Decimal(self.cost_per_unit)
+
+    def mrp_per_unit(self) -> Decimal | None:
+        return pack_rate(self.mrp_amount, self.mrp_qty, self.mrp_unit, self.unit, self.pack_size, self.pack_unit)
+
     @property
     def is_low_stock(self) -> bool:
         return self.current_quantity < self.min_threshold
+
+_RATE_PLACES = Decimal("0.0001")
+
+
+@event.listens_for(InventoryItem, "before_insert")
+@event.listens_for(InventoryItem, "before_update")
+def _sync_typed_price(mapper, connection, item):
+    """Keep the typed price and the cost_per_unit cache in step, whoever writes.
+
+    A bare cost_per_unit write (grid number, reprice, create) is a price typed per
+    the item's unit: "₹12 / kg". A pack price, or a unit or pack-size change, works
+    the cache out again, so g -> kg never rounds a price.
+    """
+    state = inspect(item)
+    changed = lambda key: state.attrs[key].history.has_changes()
+    if changed("cost_per_unit") and not any(changed(k) for k in ("price_amount", "price_qty", "price_unit")):
+        if item.cost_per_unit is None:
+            item.price_amount = item.price_qty = item.price_unit = None
+        else:
+            item.price_amount, item.price_qty, item.price_unit = item.cost_per_unit, Decimal(1), item.unit
+        return
+    old_unit = (state.attrs.unit.history.deleted or [None])[0] if changed("unit") else None
+    if old_unit and compatible(old_unit, item.unit):
+        if item.price_amount is None and item.cost_per_unit is not None:
+            # A price typed before the pack form, per the old unit: keep it as typed.
+            item.price_amount, item.price_qty, item.price_unit = item.cost_per_unit, Decimal(1), old_unit
+    elif old_unit and item.price_qty == 1 and (item.price_unit or "").lower() == old_unit.lower():
+        # pcs -> kg: "₹80 a piece" says nothing about a kg; the number stands for the new unit, as before.
+        item.price_unit = item.unit
+    if item.price_amount is not None:
+        rate = item.price_per_unit()
+        item.cost_per_unit = None if rate is None else max(rate.quantize(_RATE_PLACES), _RATE_PLACES)
+
 
 class Vendor(Base):
     """Who a purchase was bought from. Deliberately minimal: a purchase never
@@ -99,12 +155,21 @@ class Vendor(Base):
     name = Column(String(100), nullable=False)
     phone = Column(String(30), nullable=True)
     notes = Column(String(500), nullable=True)
+    # The order message, with {vendor}, {date}, {items} (and {greeting}). Blank = the default.
+    message_template = Column(String(1000), nullable=True)
+    # Deleting archives: past purchases keep the name, pickers drop the vendor.
+    archived_at = Column(DateTime(timezone=True), nullable=True)
+    branch = Column(String(20), nullable=False, default="lily", server_default="lily")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 class TransactionType(str, enum.Enum):
     PURCHASE = "PURCHASE"
     USAGE = "USAGE"
     ADJUSTMENT = "ADJUSTMENT"
+    # Made a batch: ingredients out (negative), the made item in (positive).
+    BATCH = "BATCH"
+    # Lily -> Mary's: out at Lily when sent, in at Mary's when received.
+    TRANSFER = "TRANSFER"
 
 class InventoryTransaction(Base):
     __tablename__ = "inventory_transactions"
@@ -135,6 +200,9 @@ class InventoryTransaction(Base):
     # Only approved rows can become the item's price; stock moves regardless.
     price_status = Column(String(10), nullable=True)
     price_reviewed_at = Column(DateTime(timezone=True), nullable=True)
+    # BATCH rows only: which batch moved this (batch_models.Batch).
+    batch_id = Column(Integer, ForeignKey("batches.id"), nullable=True, index=True)
+    branch = Column(String(20), nullable=False, default="lily", server_default="lily")
 
     # Relationships
     item = relationship("InventoryItem", back_populates="transactions")
@@ -171,6 +239,7 @@ class InventoryCount(Base):
     items_checked = Column(Integer, nullable=False)
     items_changed = Column(Integer, nullable=False)
     items_skipped = Column(Integer, nullable=False)
+    branch = Column(String(20), nullable=False, default="lily", server_default="lily")
     created_at = Column(DateTime(timezone=True), server_default=func.now(), index=True)
 
     lines = relationship("InventoryCountLine", back_populates="count", cascade="all, delete-orphan")

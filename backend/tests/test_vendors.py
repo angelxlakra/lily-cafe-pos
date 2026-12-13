@@ -71,3 +71,63 @@ def test_a_rename_cant_make_two_vendors_one_name(client, owner_headers, test_db,
 
 def test_only_the_owner_edits_a_vendor(client, auth_headers, raju):
     assert client.patch(f"{VENDORS}/{raju.id}", headers=auth_headers, json={"phone": "1"}).status_code == 403
+
+
+# Vendor management (December batch, item 4): archive, message template, owner-only.
+
+PURCHASE = "/api/v1/inventory/transactions/purchase"
+PURCHASES = "/api/v1/inventory/purchases"
+
+
+def test_deleting_archives_and_past_purchases_keep_the_name(client, auth_headers, owner_headers, test_db, raju, chicken):
+    chicken.default_vendor_id = raju.id
+    test_db.commit()
+    bought = client.post(PURCHASE, headers=auth_headers, json={
+        "vendor_id": raju.id, "items": [{"item_id": chicken.id, "quantity": 2, "total_amount": 600}],
+    })
+    assert bought.status_code == 201, bought.text
+
+    assert client.delete(f"{VENDORS}/{raju.id}", headers=owner_headers).status_code == 204
+
+    test_db.expire_all()
+    assert test_db.get(Vendor, raju.id).archived_at is not None  # the row stays
+    assert test_db.get(InventoryItem, chicken.id).default_vendor_id is None  # back to Unassigned
+    assert client.get(VENDORS, headers=auth_headers).json() == []  # out of every picker
+    sheet = client.get(PURCHASES, headers=auth_headers).json()
+    assert [p["vendor_name"] for p in sheet["purchases"]] == ["Raju Chicken Centre"]
+    # Not a usual vendor any more, and gone a second time.
+    assert client.patch(f"{ITEMS}/{chicken.id}", headers=owner_headers, json={"default_vendor_id": raju.id}).status_code == 400
+    assert client.delete(f"{VENDORS}/{raju.id}", headers=owner_headers).status_code == 404
+
+
+def test_typing_an_archived_vendors_name_brings_them_back(client, auth_headers, owner_headers, raju):
+    client.delete(f"{VENDORS}/{raju.id}", headers=owner_headers)
+
+    again = client.post(VENDORS, headers=auth_headers, json={"name": "raju chicken centre"})
+
+    assert again.status_code == 201
+    assert (again.json()["id"], again.json()["archived_at"]) == (raju.id, None)
+    assert [v["id"] for v in client.get(VENDORS, headers=auth_headers).json()] == [raju.id]
+
+
+def test_only_the_owner_manages_vendors_but_staff_can_still_add_one(client, auth_headers, owner_headers, raju):
+    assert client.delete(f"{VENDORS}/{raju.id}", headers=auth_headers).status_code == 403
+    assert client.patch(f"{VENDORS}/{raju.id}", headers=auth_headers, json={"message_template": "{items}"}).status_code == 403
+
+    # The daily sheet's "new vendor" still works for admin, but only the name is kept.
+    made = client.post(VENDORS, headers=auth_headers, json={"name": "Lakshmi Dairy", "phone": "1", "message_template": "Hi {items}"})
+    assert made.status_code == 201
+    assert (made.json()["phone"], made.json()["message_template"]) == (None, None)
+
+    owned = client.post(VENDORS, headers=owner_headers, json={"name": "Fresh Veg", "notes": "Cash only", "message_template": "Hi {vendor}\n{items}"})
+    assert (owned.json()["notes"], owned.json()["message_template"]) == ("Cash only", "Hi {vendor}\n{items}")
+
+
+def test_a_message_template_must_say_where_the_items_go(client, owner_headers, raju):
+    bad = client.patch(f"{VENDORS}/{raju.id}", headers=owner_headers, json={"message_template": "Hello {vendor}"})
+    good = client.patch(f"{VENDORS}/{raju.id}", headers=owner_headers, json={"message_template": " {date}: {items} "})
+    blank = client.patch(f"{VENDORS}/{raju.id}", headers=owner_headers, json={"message_template": "  "})
+
+    assert bad.status_code == 422
+    assert good.json()["message_template"] == "{date}: {items}"
+    assert blank.json()["message_template"] is None  # back to the default message

@@ -574,3 +574,44 @@ def test_order_items_include_snapshots(client: TestClient, sample_menu_items):
     assert order_item["menu_item_name"] == "Masala Dosa"
     assert order_item["unit_price"] == 8000
     assert order_item["subtotal"] == 16000  # 2 * 8000
+
+
+def test_owner_can_reopen_canceled_order(client: TestClient, sample_menu_items, auth_headers, owner_headers):
+    """Owner can restore a canceled order; admin cannot; table conflict is refused."""
+    created = client.post(
+        "/api/v1/orders",
+        json={"table_number": 3, "items": [{"menu_item_id": sample_menu_items[0].id, "quantity": 1}]},
+    )
+    assert created.status_code == 201
+    order_id = created.json()["id"]
+
+    canceled = client.request(
+        "DELETE",
+        f"/api/v1/orders/{order_id}",
+        json={"reason": "Oops"},
+        headers=auth_headers,
+    )
+    assert canceled.status_code == 200
+
+    # Admin cannot reopen
+    admin_reopen = client.post(f"/api/v1/orders/{order_id}/reopen", headers=auth_headers)
+    assert admin_reopen.status_code == 403
+
+    # Owner can reopen
+    owner_reopen = client.post(f"/api/v1/orders/{order_id}/reopen", headers=owner_headers)
+    assert owner_reopen.status_code == 200
+    body = owner_reopen.json()
+    assert body["status"] == "active"
+    assert body["canceled_at"] is None
+    assert body["canceled_by"] is None
+    assert body["cancel_reason"] is None
+
+    # Cancel again, create another active order on table 3, then reopen should refuse (400)
+    assert client.delete(f"/api/v1/orders/{order_id}", headers=owner_headers).status_code == 200
+    other = client.post(
+        "/api/v1/orders",
+        json={"table_number": 3, "items": [{"menu_item_id": sample_menu_items[0].id, "quantity": 1}]},
+    )
+    assert other.status_code == 201
+    conflict = client.post(f"/api/v1/orders/{order_id}/reopen", headers=owner_headers)
+    assert conflict.status_code == 400

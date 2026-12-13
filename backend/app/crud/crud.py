@@ -766,6 +766,46 @@ def cancel_order(
     return db_order
 
 
+def reopen_order(
+    db: Session,
+    order_id: int,
+    reopened_by: Optional[str] = None,
+) -> Optional[models.Order]:
+    """Restore a canceled order back to active (or paid if it already has full payments)."""
+    db_order = get_order(db, order_id)
+    if not db_order:
+        return None
+    if db_order.status != models.OrderStatus.CANCELED:
+        raise ValueError("Only canceled orders can be reopened")
+
+    paid_total = sum(p.amount for p in db_order.payments) if db_order.payments else 0
+    if db_order.payments and paid_total >= db_order.total_amount:
+        new_status = models.OrderStatus.PAID
+    else:
+        existing_active = get_active_order_for_table(db, db_order.table_number)
+        if existing_active:
+            raise ValueError(
+                f"Cannot reopen order: Table {db_order.table_number} already has an active order (#{existing_active.order_number})"
+            )
+        new_status = models.OrderStatus.ACTIVE
+
+    db_order.status = new_status
+    db_order.canceled_at = None
+    db_order.canceled_by = None
+    db_order.cancel_reason = None
+    db_order.updated_at = business_day.utcnow()
+    log_order_event(
+        db,
+        order_id,
+        "reopened",
+        f"Restored from canceled to {new_status.value}",
+        reopened_by,
+    )
+    db.commit()
+    db.refresh(db_order)
+    return db_order
+
+
 def update_order_item_served_status(
     db: Session, order_id: int, item_id: int, is_served: bool
 ) -> Optional[models.OrderItem]:

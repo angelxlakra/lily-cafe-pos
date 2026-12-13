@@ -27,6 +27,8 @@ import type {
   TransactionType
 } from '../types/inventory';
 
+export type VendorFields = Pick<Vendor, 'phone' | 'notes' | 'message_template'>;
+
 /** A count writes a line per item plus adjustments in one commit; it outlasts the global 10s timeout. */
 const COUNT_SAVE_TIMEOUT_MS = 60_000;
 
@@ -114,13 +116,14 @@ export const inventoryApi = {
     return response.data;
   },
 
-  editPurchase: async (id: number, data: Partial<Pick<PurchaseItem, 'quantity' | 'total_amount' | 'notes' | 'pack_count'>>): Promise<Purchase> => {
-    const response = await apiClient.patch<Purchase>(`/inventory/purchases/${id}`, data);
+  /** Correct a line on today's sheet. `reason` is required and kept in the day's edit history. */
+  editPurchase: async (id: number, reason: string, data: Partial<Pick<PurchaseItem, 'quantity' | 'total_amount' | 'notes' | 'pack_count'>>): Promise<Purchase> => {
+    const response = await apiClient.patch<Purchase>(`/inventory/purchases/${id}`, { ...data, reason });
     return response.data;
   },
 
-  deletePurchase: async (id: number): Promise<void> => {
-    await apiClient.delete(`/inventory/purchases/${id}`);
+  deletePurchase: async (id: number, reason: string): Promise<void> => {
+    await apiClient.delete(`/inventory/purchases/${id}`, { params: { reason } });
   },
 
   /** Bought something not in the list: name + unit, flagged for the owner. */
@@ -134,15 +137,21 @@ export const inventoryApi = {
     return response.data;
   },
 
-  createVendor: async (name: string): Promise<Vendor> => {
-    const response = await apiClient.post<Vendor>('/inventory/vendors', { name });
+  /** Anyone can add by name; phone, notes and message are kept only for the owner. */
+  createVendor: async (name: string, extra: VendorFields = {}): Promise<Vendor> => {
+    const response = await apiClient.post<Vendor>('/inventory/vendors', { ...extra, name });
     return response.data;
   },
 
   /** Owner only. A name another vendor already has is refused (409). */
-  updateVendor: async (id: number, data: { name?: string; phone?: string | null }): Promise<Vendor> => {
+  updateVendor: async (id: number, data: VendorFields & { name?: string }): Promise<Vendor> => {
     const response = await apiClient.patch<Vendor>(`/inventory/vendors/${id}`, data);
     return response.data;
+  },
+
+  /** Owner only. Archives: past purchases keep the name; pickers drop the vendor. */
+  deleteVendor: async (id: number): Promise<void> => {
+    await apiClient.delete(`/inventory/vendors/${id}`);
   },
 
   recordUsage: async (data: UsageCreate): Promise<any> => {

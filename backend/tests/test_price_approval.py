@@ -143,7 +143,7 @@ def test_edit_total_resets_to_pending(client, auth_headers, owner_headers, onion
     line = _buy(client, auth_headers, onion)
     _review(client, owner_headers, line["id"], "approve")
 
-    edited = client.patch(f"{PURCHASES}/{line['id']}", headers=auth_headers, json={"total_amount": "200"})
+    edited = client.patch(f"{PURCHASES}/{line['id']}", headers=auth_headers, json={"reason": "fix", "total_amount": "200"})
 
     assert edited.json()["price_status"] == "pending"
     assert _n(_item(client, owner_headers, onion)["current_price"]) == _n(32)
@@ -153,7 +153,7 @@ def test_owner_edit_keeps_it_approved(client, auth_headers, owner_headers, onion
     line = _buy(client, auth_headers, onion)
     _review(client, owner_headers, line["id"], "approve")
 
-    edited = client.patch(f"{PURCHASES}/{line['id']}", headers=owner_headers, json={"total_amount": "200"})
+    edited = client.patch(f"{PURCHASES}/{line['id']}", headers=owner_headers, json={"reason": "fix", "total_amount": "200"})
 
     assert edited.json()["price_status"] == "approved"
     assert _n(_item(client, owner_headers, onion)["current_price"]) == _n(50)
@@ -172,7 +172,7 @@ def test_admin_quantity_edit_goes_back_to_pending(client, auth_headers, owner_he
     line = _buy(client, auth_headers, onion)  # 160 / 4 = 40
     _review(client, owner_headers, line["id"], "approve")
 
-    edited = client.patch(f"{PURCHASES}/{line['id']}", headers=auth_headers, json={"quantity": "2"})  # 80/kg
+    edited = client.patch(f"{PURCHASES}/{line['id']}", headers=auth_headers, json={"reason": "fix", "quantity": "2"})  # 80/kg
 
     assert edited.json()["price_status"] == "pending"
 
@@ -181,8 +181,8 @@ def test_admin_edit_to_no_total_or_zero_is_approved_and_pending_list_still_works
     first = _buy(client, auth_headers, onion)
     second = _buy(client, auth_headers, onion)
 
-    nulled = client.patch(f"{PURCHASES}/{first['id']}", headers=auth_headers, json={"total_amount": None})
-    zeroed = client.patch(f"{PURCHASES}/{second['id']}", headers=auth_headers, json={"total_amount": "0", "notes": "free"})
+    nulled = client.patch(f"{PURCHASES}/{first['id']}", headers=auth_headers, json={"reason": "fix", "total_amount": None})
+    zeroed = client.patch(f"{PURCHASES}/{second['id']}", headers=auth_headers, json={"reason": "fix", "total_amount": "0", "notes": "free"})
 
     assert nulled.json()["price_status"] == "approved"
     assert zeroed.json()["price_status"] == "approved"
@@ -194,7 +194,7 @@ def test_notes_only_edit_keeps_it_approved(client, auth_headers, owner_headers, 
     line = _buy(client, auth_headers, onion)
     _review(client, owner_headers, line["id"], "approve")
 
-    edited = client.patch(f"{PURCHASES}/{line['id']}", headers=auth_headers, json={"notes": "from Raju"})
+    edited = client.patch(f"{PURCHASES}/{line['id']}", headers=auth_headers, json={"reason": "fix", "notes": "from Raju"})
 
     assert edited.json()["price_status"] == "approved"
 

@@ -24,6 +24,11 @@ class Settings:
     ADMIN_USERNAME: str = os.getenv("ADMIN_USERNAME", "admin")
     ADMIN_PASSWORD: str = os.getenv("ADMIN_PASSWORD", "changeme123")
 
+    # Mary's Kitchen admin: an admin login whose branch is "mk". No default
+    # password: the login is refused until MK_ADMIN_PASSWORD is set.
+    MK_ADMIN_USERNAME: str = os.getenv("MK_ADMIN_USERNAME", "mk_admin")
+    MK_ADMIN_PASSWORD: str = os.getenv("MK_ADMIN_PASSWORD", "")
+
     # Owner Credentials
     OWNER_USERNAME: str = os.getenv("OWNER_USERNAME", "owner")
     OWNER_PASSWORD: str = os.getenv("OWNER_PASSWORD", "owner123")

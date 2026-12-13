@@ -6,6 +6,7 @@
 import { useState, FormEvent, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
+import { homePath } from '../api/client';
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -18,7 +19,7 @@ export default function LoginPage() {
   // Redirect if already authenticated
   useEffect(() => {
     if (isAuthenticated) {
-      navigate('/admin/active-orders', { replace: true });
+      navigate(homePath(), { replace: true });
     }
   }, [isAuthenticated, navigate]);
 
@@ -46,7 +47,7 @@ export default function LoginPage() {
     try {
       await login({ username: username.trim(), password });
       // Success - navigate to admin dashboard
-      navigate('/admin/active-orders', { replace: true });
+      navigate(homePath(), { replace: true });
     } catch (err) {
       // Handle login error
       if (err instanceof Error) {

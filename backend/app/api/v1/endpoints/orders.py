@@ -11,7 +11,7 @@ from io import BytesIO
 
 from app import schemas, crud
 from app.models.models import OrderStatus
-from app.api.deps import get_db, get_current_user, get_optional_user
+from app.api.deps import get_db, get_current_user, get_current_owner, get_optional_user
 from app.core import access
 from app.utils.pdf_generator import generate_receipt
 from app.utils.printer import print_receipt
@@ -328,6 +328,22 @@ def cancel_order(
         if not canceled_order:
             raise HTTPException(status_code=404, detail="Order not found")
         return {"message": "Order canceled successfully", "order_id": order_id}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.post("/{order_id}/reopen", response_model=schemas.Order)
+def reopen_order(
+    order_id: int,
+    db: Session = Depends(get_db),
+    current_user: schemas.TokenData = Depends(get_current_owner),
+):
+    """Restore a canceled order back to active (or paid). Owner only."""
+    try:
+        restored = crud.reopen_order(db, order_id, reopened_by=current_user.username)
+        if not restored:
+            raise HTTPException(status_code=404, detail="Order not found")
+        return restored
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 

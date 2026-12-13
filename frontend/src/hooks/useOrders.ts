@@ -223,6 +223,18 @@ export const useCancelOrder = () => {
   });
 };
 
+export const useReopenOrder = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: number) => ordersApi.reopenOrder(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ordersQueryKeys.active });
+      queryClient.invalidateQueries({ queryKey: ordersQueryKeys.history() });
+    },
+  });
+};
+
 /**
  * Hook to update the served status of an order item
  *

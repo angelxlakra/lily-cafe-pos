@@ -4,6 +4,7 @@ import type {
   CashCounterOpen,
   CashCounterClose,
   CashCounterVerify,
+  CashCounterReopen,
   CashCounterHistoryResponse,
   CashCounterDayResponse
 } from '../types/cash';
@@ -54,8 +55,8 @@ export const cashApi = {
    * Reopen a closed counter so the cash can be recounted.
    * Authorized by the owner password, and requires a login.
    */
-  reopenCounter: async (id: number, data: CashCounterVerify): Promise<DailyCashCounter> => {
-    const response = await apiClient.post<DailyCashCounter>(`/cash-counter/reopen/${id}`, data);
+  reopenCounter: async (id: number, data?: CashCounterReopen): Promise<DailyCashCounter> => {
+    const response = await apiClient.post<DailyCashCounter>(`/cash-counter/reopen/${id}`, data ?? {});
     return response.data;
   },
 };

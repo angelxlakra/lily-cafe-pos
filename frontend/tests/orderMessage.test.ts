@@ -1,7 +1,7 @@
 // Run with: npm test
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { greeting, groupOrders, parseOrderQuantity, renderMessage, suggestQuantity, unitFor } from '../src/utils/orderMessage.ts';
+import { expandTemplate, greeting, groupOrders, parseOrderQuantity, renderMessage, suggestQuantity, unitFor } from '../src/utils/orderMessage.ts';
 
 const item = (over: Record<string, unknown>) => ({
   id: 1, name: 'Chicken boneless', unit: 'kg', current_quantity: '1', min_threshold: '3',
@@ -72,4 +72,21 @@ test('quantities read the way people type them', () => {
   assert.equal(parseOrderQuantity('1,5'), 1.5);
   assert.equal(parseOrderQuantity(''), null);
   assert.equal(parseOrderQuantity('0'), null);
+});
+
+test("a vendor's own template fills in every placeholder, every time it appears", () => {
+  const lines = [
+    { name: 'Onion', unit: 'kg', quantity: 5 },
+    { name: 'Coriander', unit: 'yes/no', quantity: null },
+  ];
+  const date = new Date(2026, 11, 7, 22, 0); // 7 Dec 2026, 10 pm local
+  assert.equal(
+    expandTemplate('Hi {vendor}, order for {date}:\n{items}\nThanks {vendor}! {unknown}', { vendor: 'Raju', date, lines }),
+    'Hi Raju, order for 7 Dec 2026:\n• Onion — 5 kg\n• Coriander\nThanks Raju! {unknown}',
+  );
+  // No template (or a blank one) is exactly today's message.
+  for (const blank of [null, '', '   ']) {
+    assert.equal(expandTemplate(blank, { vendor: 'Raju', date, lines }), renderMessage(lines, 22));
+  }
+  assert.equal(expandTemplate('{greeting}! {items}', { vendor: '', date, lines: [] }), 'Good evening! ');
 });

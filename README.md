@@ -229,10 +229,16 @@ lily-cafe-pos/
 |------|----------|----------|
 | Admin | `admin` | `changeme123` |
 | Owner | `owner` | `owner123` |
+| Mary's Kitchen admin | `mk_admin` | none: refused until `MK_ADMIN_PASSWORD` is set |
 
 **Change both in production** by setting `ADMIN_PASSWORD`, `OWNER_PASSWORD` and
 `OWNER_PASSWORD_HASH` in `.env`. The owner role is required for the Settings
 page, cash counter verification, Ask and the MCP connection.
+
+Mary's Kitchen, the second branch, has its own admin login: `MK_ADMIN_USERNAME`
+(default `mk_admin`) and `MK_ADMIN_PASSWORD`. In production run
+`fly secrets set MK_ADMIN_USERNAME=mk_admin MK_ADMIN_PASSWORD="..."`. The three usernames
+must differ, or the app refuses to start.
 
 ## Database
 

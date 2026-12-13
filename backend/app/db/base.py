@@ -32,6 +32,8 @@ from app.models.oauth_models import (  # noqa
 )
 
 from app.models.costing_models import ( DishCosting, DishCostingIngredient)
+from app.models.purchase_edit_models import PurchaseEditLog  # noqa
+from app.models.batch_models import Batch  # noqa
 
 __all__ = [
     "Base",
@@ -58,3 +60,9 @@ __all__ = [
     "OAuthAuthorizationCode",
     "OAuthGrantToken",
 ]
+from app.models.attendance_models import (  # noqa
+    Attendance, AttendanceSettings, Payslip, Staff, StaffAdvance,
+)
+from app.models.waste_models import WasteEntry  # noqa
+from app.models.branch_models import DailySales, DailySalesEdit, StockTransfer  # noqa
+from app.models.market_run_models import MarketRun, MarketRunLine  # noqa

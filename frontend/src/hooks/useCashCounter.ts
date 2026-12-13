@@ -3,7 +3,8 @@ import { cashApi } from '../api/cash';
 import type {
   CashCounterOpen,
   CashCounterClose,
-  CashCounterVerify
+  CashCounterVerify,
+  CashCounterReopen
 } from '../types/cash';
 
 export const cashKeys = {
@@ -61,10 +62,11 @@ export function useCloseCashCounter() {
 export function useReopenCashCounter() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, data }: { id: number; data: CashCounterVerify }) =>
+    mutationFn: ({ id, data }: { id: number; data?: CashCounterReopen }) =>
       cashApi.reopenCounter(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: cashKeys.all });
+      queryClient.invalidateQueries({ queryKey: ['cash-counter-day'] });
     },
   });
 }

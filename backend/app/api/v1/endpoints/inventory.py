@@ -1,11 +1,12 @@
+import json
 from datetime import date, timedelta
 from typing import List, Optional
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session, selectinload
-from sqlalchemy import case, func, desc
+from sqlalchemy import case, func, desc, or_
 from decimal import ROUND_HALF_UP, Decimal
 
-from app.db.session import get_db
+from app.db.session import branch_of, get_db
 from app.models.inventory_models import (
     CountLineStatus,
     InventoryCategory,
@@ -17,6 +18,7 @@ from app.models.inventory_models import (
     Vendor,
     presence_quantity,
 )
+from app.models.purchase_edit_models import PurchaseEditLog
 from app.core.business_day import (
     count_night, night_utc_bounds, utcnow,
 )
@@ -27,6 +29,7 @@ from app.schemas import TokenData, UserRole
 from app.utils.email_sender import send_inventory_report
 from app.utils.units import IncompatibleUnitError, compatible, convert, family, is_measure, normalize
 from app.api.v1.endpoints import costing as costing_endpoints
+from app.api.v1.endpoints.batches import batch_out
 from app.utils import price_history, pricing, usage
 
 router = APIRouter()
@@ -243,19 +246,72 @@ def _item_dict(item: InventoryItem, price: pricing.ResolvedPrice, schema=invento
     item_dict['has_recipe'] = item.recipe is not None
     item_dict['last_counted'] = last_counted
     item_dict.update(price.as_dict())
+    item_dict['typed_price'] = _pack_out(item.price_amount, item.price_qty, item.price_unit)
+    item_dict['mrp'] = _pack_out(item.mrp_amount, item.mrp_qty, item.mrp_unit)
+    item_dict['mrp_rate'] = item.mrp_per_unit()
     return item_dict
+
+def _pack_out(amount, quantity, unit) -> Optional[dict]:
+    return None if amount is None else {"price": amount, "pack_quantity": quantity, "pack_unit": unit}
+
+def _set_pack(item: InventoryItem, pack: Optional[inventory_schemas.PackPriceIn], kind: str) -> bool:
+    """Store a typed price or MRP ("₹58 / 400 g") as typed, or clear it (pack None).
+
+    A packet priced by weight gets that weight as its pack size, if it has
+    none, so its price per packet can be worked out. Returns True when it did.
+    """
+    if pack is None:
+        if kind == "price":
+            item.price_amount = item.price_qty = item.price_unit = item.cost_per_unit = None
+        else:
+            item.mrp_amount = item.mrp_qty = item.mrp_unit = None
+        return False
+    label = "price" if kind == "price" else "MRP"
+    if item.is_presence:
+        raise HTTPException(status_code=400, detail=f"A yes/no item has no {label}")
+    unit = pack.pack_unit.strip()
+    filled = False
+    # The item's own unit always works, even one the converter doesn't know ("₹40 / pkt").
+    if unit.lower() != (item.unit or "").strip().lower():
+        try:
+            normalize(unit)
+        except IncompatibleUnitError:
+            raise HTTPException(status_code=400, detail=f"Unknown unit: {pack.pack_unit}")
+        if not compatible(item.unit, unit):
+            if is_measure(item.unit) and is_measure(unit):
+                raise HTTPException(status_code=400, detail=f"{item.name} is counted in {item.unit}; give the {label} in {'ml or L' if family(item.unit) == 'volume' else 'g or kg'}")
+            if not item.pack_size:
+                item.pack_size, item.pack_unit, filled = pack.pack_quantity, unit, True
+            elif not compatible(unit, item.pack_unit or ""):
+                raise HTTPException(status_code=400, detail=f"{item.name}: one {item.unit} is {item.pack_size:f} {item.pack_unit}; give the {label} in {item.pack_unit}")
+    if kind == "price":
+        item.price_amount, item.price_qty, item.price_unit = pack.price, pack.pack_quantity, unit
+    else:
+        item.mrp_amount, item.mrp_qty, item.mrp_unit = pack.price, pack.pack_quantity, unit
+    return filled
+
+_PACK_FIELDS = ("typed_price", "mrp")
+
+def _apply_packs(item: InventoryItem, changes: dict, sent) -> bool:
+    """Apply the typed price and MRP from a PATCH/grid row; True if costing may have moved."""
+    moved = False
+    for key in _PACK_FIELDS:
+        if key in changes:
+            changes.pop(key)
+            filled = _set_pack(item, getattr(sent, key), "price" if key == "typed_price" else "mrp")
+            moved = moved or filled or key == "typed_price"
+    return moved
 
 def _check_vendors(db: Session, vendor_ids: set) -> None:
     """A default vendor must exist: SQLite doesn't enforce the foreign key."""
     vendor_ids = vendor_ids - {None}
-    known = {v.id for v in db.query(Vendor.id).filter(Vendor.id.in_(vendor_ids))} if vendor_ids else set()
+    known = {v.id for v in db.query(Vendor.id).filter(Vendor.id.in_(vendor_ids), Vendor.archived_at.is_(None))} if vendor_ids else set()
     if vendor_ids - known:
         raise HTTPException(status_code=400, detail=f"Vendors not found: {sorted(vendor_ids - known)}")
 
 # Columns that can't hold NULL; sending null for one is a client error, not a 500.
 _REQUIRED_ITEM_FIELDS = ("name", "unit", "min_threshold", "count_mode", "is_active")
 _CENT = Decimal("0.01")
-_PRICE_PLACES = Decimal("0.0001")
 # Item fields that can move what a dish costs.
 _PRICE_KEYS = {"cost_per_unit", "unit", "pack_size", "pack_unit", "is_active", "is_presence"}
 
@@ -299,9 +355,8 @@ def _convert_to_unit(item: InventoryItem, new_unit: str, sent: dict, stock_sent:
         item.current_quantity = _to_cents(convert(item.current_quantity, old_unit, new_unit))
     if "min_threshold" not in sent:
         item.min_threshold = _to_cents(convert(item.min_threshold, old_unit, new_unit))
-    if "cost_per_unit" not in sent and item.cost_per_unit is not None:
-        # A price is per unit, so it scales the other way.
-        item.cost_per_unit = _to_cents(convert(item.cost_per_unit, new_unit, old_unit))
+    # The price needs nothing here: it is kept as typed, and the model works out
+    # the per-unit cache again for the new unit (no rounding to paise).
 
 @router.patch("/items", response_model=dict)
 def bulk_update_items(
@@ -328,6 +383,7 @@ def bulk_update_items(
     _check_vendors(db, {row.default_vendor_id for row in payload.items})
 
     adjusted = 0
+    moved_ids = set()
     for row in payload.items:
         item = items[row.id]
         changes = row.model_dump(exclude_unset=True, exclude={"id", "current_quantity"})
@@ -339,8 +395,11 @@ def bulk_update_items(
         # Taken before count_mode is set: flipping to yes/no clamps the stock
         # (3 bottles -> 1), and that change belongs in the stock log.
         before = item.current_quantity
+        packs = {key: changes.pop(key) for key in _PACK_FIELDS if key in changes}
         for key, value in changes.items():
             setattr(item, key, value)
+        if _apply_packs(item, packs, row):
+            moved_ids.add(item.id)
         _apply_presence_rules(item)
         item.needs_setup = False  # the owner has now looked at it
         if row.current_quantity is not None:
@@ -349,7 +408,7 @@ def bulk_update_items(
             adjusted += 1
 
     db.commit()
-    moved = [items[row.id] for row in payload.items if _PRICE_KEYS & row.model_dump(exclude_unset=True).keys()]
+    moved = [items[row.id] for row in payload.items if row.id in moved_ids or _PRICE_KEYS & row.model_dump(exclude_unset=True).keys()]
     if moved:
         _typed_price_moved(db, current_user, *moved, why="setup grid")
     return {"updated": len(items), "adjusted": adjusted}
@@ -417,14 +476,16 @@ def update_item(
         raise HTTPException(status_code=422, detail=f"{', '.join(blank)} can't be empty")
     _check_vendors(db, {update_data.get("default_vendor_id")})
     before = item.current_quantity
+    packs = {key: update_data.pop(key) for key in _PACK_FIELDS if key in update_data}
     for key, value in update_data.items():
         setattr(item, key, value)
+    packs_moved = _apply_packs(item, packs, item_update)
     _apply_presence_rules(item)
     _log_setup_adjustment(db, item, before, "Item edited", current_user.username)
 
     db.commit()
     db.refresh(item)
-    if _PRICE_KEYS & update_data.keys():
+    if packs_moved or _PRICE_KEYS & update_data.keys():
         _typed_price_moved(db, current_user, item)
     return _item_dict(item, pricing.resolve_one(db, item))
 
@@ -439,23 +500,7 @@ def set_pack_price(
     item = db.query(InventoryItem).filter(InventoryItem.id == item_id).first()
     if not item:
         raise HTTPException(status_code=404, detail="Item not found")
-    if item.is_presence:
-        raise HTTPException(status_code=400, detail="A yes/no item has no price")
-    try:
-        normalize(data.pack_unit)
-    except IncompatibleUnitError:
-        raise HTTPException(status_code=400, detail=f"Unknown unit: {data.pack_unit}")
-    if compatible(item.unit, data.pack_unit):
-        # kg priced by a 500 g pack: the price is per the item's own unit, kept to the 4 places the column holds.
-        per_unit = (data.price / convert(data.pack_quantity, data.pack_unit, item.unit)).quantize(_PRICE_PLACES, rounding=ROUND_HALF_UP)
-        # A real price never rounds to 0, which would read as free.
-        item.cost_per_unit = max(per_unit, _PRICE_PLACES)
-        item.pack_size = item.pack_unit = None
-    elif is_measure(item.unit) and is_measure(data.pack_unit):
-        raise HTTPException(status_code=400, detail=f"{item.name} is counted in {item.unit}; give the pack in {'ml or L' if family(item.unit) == 'volume' else 'g or kg'}, or change its unit first")
-    else:
-        # A packet priced by its weight: one packet costs the price, and the pack size bridges the units.
-        item.pack_size, item.pack_unit, item.cost_per_unit = data.pack_quantity, data.pack_unit, data.price
+    _set_pack(item, data, "price")
     db.commit()
     db.refresh(item)
     _typed_price_moved(db, current_user, item, why="pack price")
@@ -584,6 +629,8 @@ def record_purchase(
     stored. Buying and paying are one event — there is no credit, so the total
     is complete. The vendor is optional and never blocks a purchase.
     """
+    if branch_of(db) != "lily":
+        raise HTTPException(status_code=400, detail="All purchases happen at Lily Cafe; Mary's Kitchen gets stock by transfer.")
     for line in purchase.items:
         if line.quantity <= 0:
             raise HTTPException(status_code=400, detail="Quantity must be positive")
@@ -667,21 +714,62 @@ def get_purchases(
     rows = (
         db.query(InventoryTransaction)
         .filter(
-            InventoryTransaction.transaction_type == TransactionType.PURCHASE,
+            # Mary's buys nothing: what it received from Lily is its In.
+            or_(
+                InventoryTransaction.transaction_type == TransactionType.PURCHASE,
+                (InventoryTransaction.transaction_type == TransactionType.TRANSFER) & (InventoryTransaction.quantity > 0),
+            ),
             InventoryTransaction.created_at >= night_utc_bounds(day)[0],
             InventoryTransaction.created_at < night_utc_bounds(day)[1],
         )
         .order_by(InventoryTransaction.id)
         .all()
     )
+    bought = [t for t in rows if t.transaction_type == TransactionType.PURCHASE]
     return {
         "business_date": day,
         "purchases": [_purchase_dict(t) for t in rows],
-        "total_amount": sum((t.total_amount for t in rows if t.total_amount is not None), Decimal(0)),
-        "unpriced": sum(1 for t in rows if t.total_amount is None),
+        # Money spent: purchases only. Stock received from Lily cost Mary's nothing in cash.
+        "total_amount": sum((t.total_amount for t in bought if t.total_amount is not None), Decimal(0)),
+        "unpriced": sum(1 for t in bought if t.total_amount is None),
         "items": _day_columns(db, day, rows),
         "editable": day == today,
+        "edit_history": _edit_history(db, day),
     }
+
+# What the sheet's edit history shows of a line: the fields a person can change.
+_EDIT_FIELDS = ("quantity", "total_amount", "pack_count", "vendor_name", "notes")
+
+def _line_snapshot(t: InventoryTransaction) -> dict:
+    """The editable fields, quantity in the item's unit now (as the sheet shows it)."""
+    line = _purchase_dict(t)
+    return {k: line[k] for k in (*_EDIT_FIELDS, "unit")}
+
+def _log_purchase_edit(db: Session, user: TokenData, t: InventoryTransaction, before: dict,
+                       after: Optional[dict], reason: str) -> None:
+    """Add a history row for an edit (only the fields that changed) or a delete (after=None)."""
+    if after is None:
+        changes = {k: [before[k], None] for k in _EDIT_FIELDS if before[k] is not None}
+    else:
+        changes = {k: [before[k], after[k]] for k in _EDIT_FIELDS if before[k] != after[k]}
+    if not changes:
+        return
+    db.add(PurchaseEditLog(
+        purchase_id=t.id, item_id=t.item_id, item_name=t.item.name, business_date=count_night(),
+        unit=(after or before)["unit"],
+        action="delete" if after is None else "edit", changes=json.dumps(changes, default=str),
+        reason=reason, actor=user.username,
+    ))
+
+def _edit_history(db: Session, day: date) -> list:
+    rows = (
+        db.query(PurchaseEditLog).filter(PurchaseEditLog.business_date == day)
+        .order_by(PurchaseEditLog.id).all()
+    )
+    return [{
+        "id": r.id, "purchase_id": r.purchase_id, "item_name": r.item_name, "action": r.action, "unit": r.unit,
+        "changes": json.loads(r.changes), "reason": r.reason, "actor": r.actor, "created_at": r.created_at,
+    } for r in rows]
 
 def _day_columns(db: Session, day: date, rows: List[InventoryTransaction]) -> dict:
     """Per item bought that day: opening, bought, used, remaining, day-end, wastage.
@@ -694,6 +782,10 @@ def _day_columns(db: Session, day: date, rows: List[InventoryTransaction]) -> di
     """
     items = {t.item_id: t.item for t in rows}
     used = usage.used_on(db, day, items.values())
+    # Batches made that night take their ingredients out too, and so does stock sent to Mary's.
+    for kind in (TransactionType.BATCH, TransactionType.TRANSFER):
+        for item_id, out in batch_out(db, day, items, kind).items():
+            used[item_id] = (used[item_id] or Decimal(0)) + out
     start, _ = night_utc_bounds(day)
     count = (
         db.query(InventoryCount).filter(InventoryCount.business_date == day)
@@ -713,7 +805,16 @@ def _day_columns(db: Session, day: date, rows: List[InventoryTransaction]) -> di
             .order_by(InventoryTransaction.created_at.desc(), InventoryTransaction.id.desc())
             .first()
         )
-        opening = before[0] if before else lines[0].previous_quantity
+        if before is None:
+            # No history before tonight: the night's first move of any kind (a batch
+            # can come before the first purchase) holds the stock it started from.
+            before = (
+                db.query(InventoryTransaction.previous_quantity)
+                .filter(InventoryTransaction.item_id == item_id, InventoryTransaction.created_at >= start)
+                .order_by(InventoryTransaction.created_at, InventoryTransaction.id)
+                .first()
+            )
+        opening = before[0]
         bought = sum((t.quantity for t in lines), Decimal(0))
         remaining = None if used[item_id] is None else opening + bought - used[item_id]
         day_end = counted.get(item_id)
@@ -947,9 +1048,11 @@ def edit_purchase(
     db: Session = Depends(get_db),
     current_user: TokenData = _STAFF,
 ):
-    """Correct a line on today's sheet: quantity moves stock by the difference."""
+    """Correct a line on today's sheet: quantity moves stock by the difference. Needs a reason."""
     t = _editable_purchase(db, purchase_id)
+    before = _line_snapshot(t)
     changes = edit.model_dump(exclude_unset=True)
+    reason = changes.pop("reason")
     if changes.get("vendor_id") is not None and not db.get(Vendor, changes["vendor_id"]):
         raise HTTPException(status_code=400, detail="Vendor not found")
     # Taken before anything moves: the line may itself be the price in force.
@@ -968,15 +1071,27 @@ def edit_purchase(
             t.price_status, t.price_reviewed_at = pricing.PRICE_APPROVED, utcnow()
     if t.total_amount is not None and t.total_amount == 0 and not (t.notes or "").strip():
         raise HTTPException(status_code=422, detail="A purchase of ₹0 needs a note saying why (e.g. free from the vendor)")
+    db.flush()
+    db.refresh(t, ["vendor"])
+    _log_purchase_edit(db, current_user, t, before, _line_snapshot(t), reason)
     db.commit()
     db.refresh(t)
     _purchase_moved(db, current_user, [t.item], "purchase edited")
     return _purchase_dict(t)
 
 @router.delete("/purchases/{purchase_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_purchase(purchase_id: int, db: Session = Depends(get_db), current_user: TokenData = _STAFF):
-    """Remove a line logged by mistake today, taking its stock back out."""
+def delete_purchase(
+    purchase_id: int,
+    reason: str = Query(..., max_length=300, description="Why the line is removed; kept in the sheet's edit history"),
+    db: Session = Depends(get_db),
+    current_user: TokenData = _STAFF,
+):
+    """Remove a line logged by mistake today, taking its stock back out. Needs a reason."""
+    reason = reason.strip()
+    if not reason:
+        raise HTTPException(status_code=422, detail="Say why this line is removed")
     t = _editable_purchase(db, purchase_id)
+    _log_purchase_edit(db, current_user, t, _line_snapshot(t), None, reason)
     _move_purchase_stock(t, Decimal(0))
     item = t.item
     db.delete(t)
@@ -1012,8 +1127,8 @@ def quick_create_item(
 
 @router.get("/vendors", response_model=List[inventory_schemas.Vendor])
 def get_vendors(db: Session = Depends(get_db), current_user: TokenData = _READ):
-    """All vendors, by name. The vendor screen is a later module."""
-    return db.query(Vendor).order_by(Vendor.name).all()
+    """Vendors still in use, by name. Archived ones drop out of every picker."""
+    return db.query(Vendor).filter(Vendor.archived_at.is_(None)).order_by(Vendor.name).all()
 
 @router.post("/vendors", response_model=inventory_schemas.Vendor, status_code=status.HTTP_201_CREATED)
 def create_vendor(
@@ -1021,18 +1136,25 @@ def create_vendor(
     db: Session = Depends(get_db),
     current_user: TokenData = _STAFF,
 ):
-    """Add a vendor. Staff can, so a new shop never holds up the purchase sheet.
+    """Add a vendor. Staff can, so a new shop never holds up the purchase sheet;
+    only the owner's phone, notes and message are kept (the Vendors page).
 
     A vendor with the same name is returned instead of duplicated, so two
-    devices typing the same new shop don't split its purchase history.
+    devices typing the same new shop don't split its purchase history. An
+    archived one of that name comes back: same shop, same history.
     """
     name = vendor.name.strip()
     if not name:
         raise HTTPException(status_code=422, detail="Vendor name is blank")
     existing = db.query(Vendor).filter(func.lower(Vendor.name) == name.lower()).first()
     if existing:
+        if existing.archived_at is not None:
+            existing.archived_at = None
+            db.commit()
+            db.refresh(existing)
         return existing
-    new_vendor = Vendor(**{**vendor.model_dump(), "name": name})
+    fields = vendor.model_dump() if current_user.role == UserRole.OWNER else {}
+    new_vendor = Vendor(**{**fields, "name": name})
     db.add(new_vendor)
     db.commit()
     db.refresh(new_vendor)
@@ -1045,9 +1167,9 @@ def update_vendor(
     db: Session = Depends(get_db),
     current_user: TokenData = _OWNER,
 ):
-    """Rename a vendor or set their phone. Owner only; two vendors can't share a name."""
+    """Change a vendor's name, phone, notes or message. Owner only; two vendors can't share a name."""
     vendor = db.get(Vendor, vendor_id)
-    if not vendor:
+    if not vendor or vendor.archived_at is not None:
         raise HTTPException(status_code=404, detail="Vendor not found")
     data = changes.model_dump(exclude_unset=True)
     if "name" in data:
@@ -1056,15 +1178,28 @@ def update_vendor(
             raise HTTPException(status_code=422, detail="Vendor name is blank")
         clash = db.query(Vendor).filter(func.lower(Vendor.name) == name.lower(), Vendor.id != vendor_id).first()
         if clash:
-            raise HTTPException(status_code=409, detail=f"There is already a vendor called {clash.name}")
+            deleted = " (deleted; add it again to bring it back)" if clash.archived_at else ""
+            raise HTTPException(status_code=409, detail=f"There is already a vendor called {clash.name}{deleted}")
         data["name"] = name
-    if "phone" in data:
-        data["phone"] = (data["phone"] or "").strip() or None
+    for key in ("phone", "notes"):
+        if key in data:
+            data[key] = (data[key] or "").strip() or None
     for key, value in data.items():
         setattr(vendor, key, value)
     db.commit()
     db.refresh(vendor)
     return vendor
+
+@router.delete("/vendors/{vendor_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_vendor(vendor_id: int, db: Session = Depends(get_db), current_user: TokenData = _OWNER):
+    """Archive, never delete: past purchases keep the vendor's name. Items that
+    used them as their usual vendor go back to Unassigned on the Order page."""
+    vendor = db.get(Vendor, vendor_id)
+    if not vendor or vendor.archived_at is not None:
+        raise HTTPException(status_code=404, detail="Vendor not found")
+    vendor.archived_at = func.now()
+    db.query(InventoryItem).filter(InventoryItem.default_vendor_id == vendor_id).update({"default_vendor_id": None})
+    db.commit()
 
 @router.post("/transactions/usage", status_code=status.HTTP_201_CREATED)
 def record_usage(

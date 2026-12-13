@@ -4,13 +4,16 @@
 // Mobile-first; reachable only by direct URL (/admin/cash-day).
 // ========================================
 
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import { CaretLeft, CaretRight, Money } from '@phosphor-icons/react';
+import { CaretLeft, CaretRight, LockOpen, Money } from '@phosphor-icons/react';
 import { cashApi } from '../api/cash';
 import { DENOMINATION_ROWS } from '../components/DenominationCounter';
 import { useAuth } from '../hooks/useAuth';
+import { useReopenCashCounter } from '../hooks/useCashCounter';
 import { formatTime } from '../utils/formatDateTime';
+import { toast } from '../utils/toast';
 
 
 // Local (not UTC) YYYY-MM-DD for today.
@@ -78,6 +81,21 @@ export default function CashDayPage() {
   const counter = data?.counter ?? null;
   const variance = counter?.variance != null ? Number(counter.variance) : null;
   const isClosed = counter?.closing_balance != null;
+  const [confirmReopen, setConfirmReopen] = useState(false);
+  const reopenCounter = useReopenCashCounter();
+
+  const handleReopen = async () => {
+    if (!counter) return;
+    try {
+      await reopenCounter.mutateAsync({ id: counter.id });
+      toast.success('Counter reopened', { description: 'Closing count cleared so it can be recounted.' });
+      setConfirmReopen(false);
+    } catch (err: any) {
+      toast.error('Failed to reopen counter', {
+        description: err?.response?.data?.detail || 'Server error',
+      });
+    }
+  };
 
   return (
     <div className="min-h-screen bg-neutral-background pb-10">
@@ -245,6 +263,45 @@ export default function CashDayPage() {
                   <Card title="Notes">
                     <p className="text-sm text-neutral-text whitespace-pre-wrap">{counter.notes}</p>
                   </Card>
+                )}
+
+                {isOwner && isClosed && (
+                  <div className="pt-1">
+                    {!confirmReopen ? (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmReopen(true)}
+                        className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl border border-warning/40 bg-warning/10 text-warning font-semibold text-sm hover:bg-warning/20 transition-colors"
+                      >
+                        <LockOpen size={18} />
+                        Reopen Counter
+                      </button>
+                    ) : (
+                      <div className="p-4 rounded-xl border border-warning/40 bg-warning/10 space-y-3">
+                        <p className="text-sm text-neutral-text-dark font-medium">
+                          Reopen {prettyDay(day)}'s counter? The closing count will be cleared so it can be recounted.
+                        </p>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setConfirmReopen(false)}
+                            disabled={reopenCounter.isPending}
+                            className="flex-1 py-2 px-3 rounded-lg border border-neutral-border bg-off-white text-sm font-medium"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleReopen}
+                            disabled={reopenCounter.isPending}
+                            className="flex-1 py-2 px-3 rounded-lg bg-warning text-coffee-dark text-sm font-bold disabled:opacity-50"
+                          >
+                            {reopenCounter.isPending ? 'Reopening...' : 'Yes, Reopen'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 )}
               </>
             )}

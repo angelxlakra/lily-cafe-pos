@@ -4,7 +4,7 @@
 // ========================================
 
 import { useMutation, useQueryClient, QueryClient } from '@tanstack/react-query';
-import { authApi } from '../api/client';
+import { authApi, currentBranch, type Branch } from '../api/client';
 import type { LoginRequest, LoginResponse, User, UserRole } from '../types';
 import { useState, useEffect } from 'react';
 
@@ -19,6 +19,10 @@ interface UseAuthReturn {
   isOwner: boolean;
   /** True until the stored token has been checked and the role is known. */
   isCheckingAuth: boolean;
+  /** The branch requests work in: the owner's switch, else the login's own. */
+  branch: Branch;
+  /** A Mary's Kitchen login: no orders, waiter, kitchen or billing screens. */
+  isMarysLogin: boolean;
 
   // Actions
   login: (credentials: LoginRequest) => Promise<LoginResponse>;
@@ -152,6 +156,8 @@ export const useAuth = (): UseAuthReturn => {
     user,
     role,
     isOwner,
+    branch: currentBranch(),
+    isMarysLogin: !isOwner && user?.branch === 'mk',
     login: loginMutation.mutateAsync,
     logout,
   };

@@ -83,7 +83,7 @@ def test_editing_an_old_line_after_the_change_moves_stock_in_the_new_unit(client
     line = _buy(client, auth_headers, onion, 4000, 480)
     client.patch(ITEMS, headers=owner_headers, json={"items": [{"id": onion.id, "unit": "kg"}]})
 
-    r = client.patch(f"/api/v1/inventory/purchases/{line}", headers=auth_headers, json={"quantity": 5})
+    r = client.patch(f"/api/v1/inventory/purchases/{line}", headers=auth_headers, json={"reason": "fix", "quantity": 5})
 
     assert r.status_code == 200, r.text
     test_db.refresh(onion)
@@ -116,8 +116,8 @@ def test_a_line_whose_unit_changed_kind_cant_be_edited_or_deleted(client, auth_h
     line = _buy(client, auth_headers, lemons, 20, 100)
     client.patch(ITEMS, headers=owner_headers, json={"items": [{"id": lemons.id, "unit": "kg"}]})
 
-    edit = client.patch(f"/api/v1/inventory/purchases/{line}", headers=auth_headers, json={"quantity": 2})
-    delete = client.delete(f"/api/v1/inventory/purchases/{line}", headers=auth_headers)
+    edit = client.patch(f"/api/v1/inventory/purchases/{line}", headers=auth_headers, json={"reason": "fix", "quantity": 2})
+    delete = client.delete(f"/api/v1/inventory/purchases/{line}", headers=auth_headers, params={"reason": "fix"})
 
     assert (edit.status_code, delete.status_code) == (409, 409)
     assert "tonight's count" in edit.json()["detail"]
@@ -129,7 +129,7 @@ def test_deleting_an_old_line_after_the_change_takes_out_the_same_amount(client,
     line = _buy(client, auth_headers, onion, 4000, 480)
     client.patch(ITEMS, headers=owner_headers, json={"items": [{"id": onion.id, "unit": "kg"}]})
 
-    r = client.delete(f"/api/v1/inventory/purchases/{line}", headers=auth_headers)
+    r = client.delete(f"/api/v1/inventory/purchases/{line}", headers=auth_headers, params={"reason": "fix"})
 
     assert r.status_code == 204, r.text
     test_db.refresh(onion)

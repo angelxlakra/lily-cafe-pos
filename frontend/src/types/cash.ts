@@ -78,6 +78,10 @@ export interface CashCounterVerify {
   notes?: string;
 }
 
+export interface CashCounterReopen {
+  owner_password?: string;
+}
+
 // Decimal fields arrive from the API as strings (e.g. "750.50").
 export interface CashCounterDayResponse {
   date: string;

@@ -56,6 +56,10 @@ export interface IngredientLine {
   reason: GapReason | null;
   /** A yes/no item: on the recipe, covered by overheads, never a gap. */
   is_presence: boolean;
+  /** unit_price unrounded, for a per-kg rate. */
+  exact_unit_price?: Num | null;
+  /** This line at MRP; null when the item has no MRP. */
+  mrp_cost?: Num | null;
 }
 
 export interface OverheadLine {
@@ -87,6 +91,9 @@ export interface CostBreakdown {
   suggested_price: Num | null;
   is_complete: boolean;
   warnings: string[];
+  /** Over the lines with an MRP: their cost at MRP and what they actually cost. */
+  mrp_cost?: Num | null;
+  mrp_actual_cost?: Num | null;
 }
 
 export interface DishCosting {
