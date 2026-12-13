@@ -1,18 +1,23 @@
 /** Owner: the staff list (people, not logins), their pay, and the café's attendance rules. */
 
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { describeApiError } from '../utils/apiError';
 import { rupees } from '../utils/costing';
 import { localDate } from '../utils/formatDateTime';
 import {
-  WEEKDAYS, useSaveSettings, useSaveStaff, useStaff, useStaffSettings,
-  type Staff, type StaffIn, type StaffSettings,
+  PAY_TYPE_LABELS, WEEKDAYS, useSaveSettings, useSaveStaff, useStaff, useStaffSettings,
+  type PayType, type Staff, type StaffIn, type StaffSettings,
 } from './attendanceApi';
 
 const shortDate = (d: string) => new Date(`${d}T00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+const payUnit = (t: PayType) => (t === 'daily' ? '/ day' : t === 'hourly' ? '/ hr' : '/ mo');
 
-const BLANK: StaffIn = { name: '', phone: '', monthly_salary: '', overtime_rate: '0', joined_on: localDate(), left_on: null };
+const BLANK: StaffIn = {
+  name: '', phone: '', monthly_salary: '', pay_type: 'monthly', hours_per_day: '8',
+  overtime_rate: '0', joined_on: localDate(), left_on: null,
+};
 
 /** A visible either/or choice, in words. */
 function Toggle({ label, value, words, onChange }: { label: string; value: boolean; words: [string, string]; onChange: (v: boolean) => void }) {
@@ -46,17 +51,23 @@ export default function StaffPage() {
           <div className="ops-wrap">
             <table className="ops-t">
               <thead>
-                <tr><th>Name</th><th>Phone</th><th className="n">Monthly salary</th><th className="n">Overtime / hour</th><th>Joined</th><th className="x"><span className="sr-only">Edit</span></th></tr>
+                <tr><th>Name</th><th>Phone</th><th className="n">Pay rate</th><th className="n">Hours / day</th><th>Joined</th><th className="x"><span className="sr-only">Actions</span></th></tr>
               </thead>
               <tbody>
                 {staff.data.map(s => (
                   <tr key={s.id} className={s.left_on ? 'sub' : undefined}>
-                    <td><b>{s.name}</b>{s.left_on && <> <span className="pill">Left {shortDate(s.left_on)}</span></>}</td>
+                    <td>
+                      <Link to={`/admin/ops/attendance/staff/${s.id}`} className="linkish"><b>{s.name}</b></Link>
+                      {s.left_on && <> <span className="pill">Left {shortDate(s.left_on)}</span></>}
+                    </td>
                     <td>{s.phone || '—'}</td>
-                    <td className="n">{rupees(s.monthly_salary)}</td>
-                    <td className="n">{rupees(s.overtime_rate)}</td>
+                    <td className="n">{rupees(s.monthly_salary)} <span className="muted">{payUnit(s.pay_type)}</span></td>
+                    <td className="n">{s.hours_per_day} h</td>
                     <td>{shortDate(s.joined_on)}</td>
-                    <td className="x"><button type="button" className="btn ghost" onClick={() => setEditing(s)}>Edit</button></td>
+                    <td className="x">
+                      <Link to={`/admin/ops/attendance/staff/${s.id}`} className="btn ghost">Sheet</Link>{' '}
+                      <button type="button" className="btn ghost" onClick={() => setEditing(s)}>Edit</button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -73,16 +84,34 @@ function StaffForm({ staff, onDone }: { staff: Staff | null; onDone: () => void 
   const [form, setForm] = useState<StaffIn>(staff ? { ...staff, phone: staff.phone ?? '' } : BLANK);
   const save = useSaveStaff();
   const set = (patch: Partial<StaffIn>) => setForm(f => ({ ...f, ...patch }));
+  const rateLabel = form.pay_type === 'daily' ? 'Daily rate (₹)' : form.pay_type === 'hourly' ? 'Hourly rate (₹)' : 'Monthly salary (₹)';
   return (
     <form
       className="ops-form att-card"
-      onSubmit={e => { e.preventDefault(); save.mutate({ ...form, phone: form.phone || null, id: staff?.id }, { onSuccess: onDone }); }}
+      onSubmit={e => {
+        e.preventDefault();
+        save.mutate({ ...form, overtime_rate: '0', phone: form.phone || null, id: staff?.id }, { onSuccess: onDone });
+      }}
     >
       <h2>{staff ? `Edit ${staff.name}` : 'Add staff'}</h2>
       <label>Name<input required value={form.name} onChange={e => set({ name: e.target.value })} /></label>
       <label>Phone<input type="tel" value={form.phone ?? ''} onChange={e => set({ phone: e.target.value })} /></label>
-      <label>Monthly salary (₹)<input required type="number" inputMode="decimal" min="0" step="0.01" value={form.monthly_salary} onChange={e => set({ monthly_salary: e.target.value })} /></label>
-      <label>Overtime ₹ per hour<input required type="number" inputMode="decimal" min="0" step="0.01" value={form.overtime_rate} onChange={e => set({ overtime_rate: e.target.value })} /></label>
+      <div>
+        <span className="lbl">Salary type</span>
+        <div className="seg" role="group" aria-label="Salary type">
+          {(['monthly', 'daily', 'hourly'] as PayType[]).map(t => (
+            <button key={t} type="button" aria-pressed={form.pay_type === t} onClick={() => set({ pay_type: t })}>
+              {PAY_TYPE_LABELS[t]}
+            </button>
+          ))}
+        </div>
+      </div>
+      <label>{rateLabel}<input required type="number" inputMode="decimal" min="0" step="0.01" value={form.monthly_salary} onChange={e => set({ monthly_salary: e.target.value })} /></label>
+      <label>
+        Hours per day
+        <input required type="number" inputMode="decimal" min="1" max="24" step="0.5" value={form.hours_per_day} onChange={e => set({ hours_per_day: e.target.value })} />
+        <span className="muted">Overtime is paid at the same regular hourly rate.</span>
+      </label>
       <label>Joined on<input required type="date" value={form.joined_on} onChange={e => set({ joined_on: e.target.value })} /></label>
       {staff && (
         <div>

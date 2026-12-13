@@ -384,6 +384,14 @@ export const ordersApi = {
   },
 
   /**
+   * Restore a canceled order back to active (or paid). Owner only.
+   */
+  reopenOrder: async (id: number): Promise<Order> => {
+    const response = await apiClient.post<Order>(`/orders/${id}/reopen`);
+    return response.data;
+  },
+
+  /**
    * Get order history with optional filters (requires auth)
    */
   getOrderHistory: async (

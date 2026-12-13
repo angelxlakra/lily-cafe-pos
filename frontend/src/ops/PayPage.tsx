@@ -1,6 +1,7 @@
 /** Owner: a month's pay for everyone, each payslip with its maths, advances and the paid mark. */
 
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { describeApiError } from '../utils/apiError';
 import { rupees } from '../utils/costing';
@@ -78,7 +79,9 @@ function PayslipCard({ slip }: { slip: Payslip }) {
   const err = setRepayment.error ?? markPaid.error;
 
   const parts = [
-    n(c.present) && `${days(c.present)} present`,
+    n(c.present) && `${days(c.present)} P`,
+    n(c.double) && `${days(c.double)} P+P (${days(n(c.double) * 2)})`,
+    n(c.one_half) && `${days(c.one_half)} P+1/2 (${days(n(c.one_half) * 1.5)})`,
     n(c.half) && `${days(c.half)} half ${n(c.half) === 1 ? 'day' : 'days'} (${days(n(c.half) / 2)})`,
     n(c.leave_paid) && `${days(c.leave_paid)} paid leave`,
     n(c.off_paid) && `${days(c.off_paid)} weekly off`,
@@ -92,7 +95,13 @@ function PayslipCard({ slip }: { slip: Payslip }) {
 
   return (
     <section className="att-card att-slip" aria-label={`${slip.name}'s payslip`}>
-      <h2>{slip.name} · {monthLabel(slip.month)} {paid && <span className="pill ok">Paid · figures frozen</span>}</h2>
+      <h2>
+        {slip.name} · {monthLabel(slip.month)}{' '}
+        {paid && <span className="pill ok">Paid · figures frozen</span>}{' '}
+        <Link to={`/admin/ops/attendance/staff/${slip.staff_id}?month=${slip.month}`} className="btn ghost" style={{ marginLeft: 8 }}>
+          Month sheet ›
+        </Link>
+      </h2>
       {slip.joined_on > `${slip.month}-01` && slip.joined_on.slice(0, 7) === slip.month && (
         <p className="muted">Joined {shortDate(slip.joined_on)}: paid from that day.</p>
       )}
@@ -105,11 +114,29 @@ function PayslipCard({ slip }: { slip: Payslip }) {
 
       <table className="ops-t att-maths">
         <tbody>
-          <tr><td>Day rate</td><td>{rupees(slip.salary)} ÷ {slip.days_in_month} days</td><td className="n">{rupees(slip.day_rate)}</td></tr>
+          <tr>
+            <td>Day rate</td>
+            <td>
+              {slip.pay_type === 'daily'
+                ? `${rupees(slip.salary)} / day`
+                : slip.pay_type === 'hourly'
+                  ? `${rupees(slip.salary)} / hr × ${slip.hours_per_day || '8'} h`
+                  : `${rupees(slip.salary)} ÷ ${slip.days_in_month} days`}
+            </td>
+            <td className="n">{rupees(slip.day_rate)}</td>
+          </tr>
           <tr><td>Days paid</td><td>{parts.join(' + ') || '—'}</td><td className="n">{days(slip.paid_days)}</td></tr>
           {unpaid.length > 0 && <tr className="sub"><td>Not paid</td><td>{unpaid.join(', ')}</td><td className="n" /></tr>}
           <tr className="sub"><td>Leave</td><td>{days(slip.leave_used)} taken of {days(slip.leave_allowance)} allowed{n(slip.leave_carry_out) ? `; ${days(slip.leave_carry_out)} carries to next month` : ''}</td><td className="n" /></tr>
-          <tr><td>Salary</td><td>{rupees(slip.salary)} × {days(slip.paid_days)} ÷ {slip.days_in_month}</td><td className="n">{rupees(slip.gross)}</td></tr>
+          <tr>
+            <td>Salary</td>
+            <td>
+              {slip.pay_type === 'monthly' || !slip.pay_type
+                ? `${rupees(slip.salary)} × ${days(slip.paid_days)} ÷ ${slip.days_in_month}`
+                : `${rupees(slip.day_rate)} × ${days(slip.paid_days)} days`}
+            </td>
+            <td className="n">{rupees(slip.gross)}</td>
+          </tr>
           <tr><td>Overtime</td><td>{days(slip.overtime_hours)} h × {rupees(slip.overtime_rate)}</td><td className="n">+ {rupees(slip.overtime)}</td></tr>
           <tr>
             <td>Advance repaid</td>

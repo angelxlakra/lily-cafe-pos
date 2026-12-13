@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_owner, get_current_user, get_db
 from app.core import access
 from app.models.attendance_models import (
-    STATUSES, Attendance, AttendanceSettings, Payslip, Staff, StaffAdvance,
+    ADMIN_STATUSES, PAY_TYPES, STATUSES, Attendance, AttendanceSettings, Payslip, Staff, StaffAdvance,
 )
 from app.schemas import TokenData
 from app.utils import payroll
@@ -33,9 +33,18 @@ class StaffIn(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
     phone: Optional[str] = Field(None, max_length=20)
     monthly_salary: Decimal = Field(..., ge=0, max_digits=10, decimal_places=2)
+    pay_type: str = Field("monthly")
+    hours_per_day: Decimal = Field(Decimal(8), gt=0, le=24, max_digits=4, decimal_places=2)
     overtime_rate: Decimal = Field(0, ge=0, max_digits=10, decimal_places=2)
     joined_on: date
     left_on: Optional[date] = None  # last working day
+
+    @field_validator("pay_type")
+    @classmethod
+    def _pay_type(cls, v):
+        if v not in PAY_TYPES:
+            raise ValueError(f"pay_type must be one of {', '.join(PAY_TYPES)}")
+        return v
 
 
 class StaffPatch(BaseModel):
@@ -43,9 +52,18 @@ class StaffPatch(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=100)
     phone: Optional[str] = Field(None, max_length=20)
     monthly_salary: Optional[Decimal] = Field(None, ge=0, max_digits=10, decimal_places=2)
+    pay_type: Optional[str] = None
+    hours_per_day: Optional[Decimal] = Field(None, gt=0, le=24, max_digits=4, decimal_places=2)
     overtime_rate: Optional[Decimal] = Field(None, ge=0, max_digits=10, decimal_places=2)
     joined_on: Optional[date] = None
     left_on: Optional[date] = None
+
+    @field_validator("pay_type")
+    @classmethod
+    def _pay_type(cls, v):
+        if v is not None and v not in PAY_TYPES:
+            raise ValueError(f"pay_type must be one of {', '.join(PAY_TYPES)}")
+        return v
 
 
 class SettingsIn(BaseModel):
@@ -79,6 +97,11 @@ class AdvanceIn(BaseModel):
     note: Optional[str] = Field(None, max_length=200)
 
 
+class AdvancePatch(BaseModel):
+    amount: Optional[Decimal] = Field(None, gt=0, max_digits=10, decimal_places=2)
+    note: Optional[str] = Field(None, max_length=200)
+
+
 class RepaymentIn(BaseModel):
     repayment: Decimal = Field(..., ge=0, max_digits=10, decimal_places=2)
 
@@ -90,9 +113,10 @@ class PaidIn(BaseModel):
 # ---------- Helpers ----------
 
 def _settings(db: Session) -> AttendanceSettings:
-    row = db.query(AttendanceSettings).filter_by(branch="lily").first()
+    # One row per branch: the session filters the query and stamps the insert with its branch.
+    row = db.query(AttendanceSettings).first()
     if row is None:
-        row = AttendanceSettings(branch="lily", weekly_offs="", weekly_off_paid=True,
+        row = AttendanceSettings(weekly_offs="", weekly_off_paid=True,
                                  paid_leaves_per_month=0, carry_over=False)
         db.add(row)
         db.commit()
@@ -110,6 +134,7 @@ def _settings_out(s: AttendanceSettings) -> dict:
 
 def _staff_out(s: Staff) -> dict:
     return {"id": s.id, "name": s.name, "phone": s.phone, "monthly_salary": str(s.monthly_salary),
+            "pay_type": s.pay_type or "monthly", "hours_per_day": payroll._s(Decimal(s.hours_per_day or 8)),
             "overtime_rate": str(s.overtime_rate), "joined_on": s.joined_on.isoformat(),
             "left_on": s.left_on.isoformat() if s.left_on else None}
 
@@ -180,7 +205,8 @@ def _payslip(db: Session, staff: Staff, y: int, m: int) -> dict:
         salary=staff.monthly_salary, overtime_rate=staff.overtime_rate, joined_on=staff.joined_on, left_on=staff.left_on,
         year=y, month=m, marks=marks, weekly_offs=_offs(s), weekly_off_paid=s.weekly_off_paid,
         leaves_per_month=s.paid_leaves_per_month, carry_in=carry, carry_over=s.carry_over,
-        repayment=repayment)
+        repayment=repayment, pay_type=staff.pay_type or "monthly",
+        hours_per_day=Decimal(staff.hours_per_day or 8))
     before = _outstanding_before(db, staff, y, m)
     figures["advance_before"] = payroll._s(before)
     figures["advance_after"] = payroll._s(before - repayment)
@@ -263,6 +289,11 @@ def mark_day(data: MarkDayIn, db: Session = Depends(get_db), user: TokenData = D
         same = (row.status, row.overtime_hours) == (r.status, r.overtime_hours) if row else r.status is None
         if same:
             continue
+        if not access.is_owner(user):
+            if r.status is not None and r.status not in ADMIN_STATUSES:
+                raise HTTPException(403, "Only the owner can mark this attendance status.")
+            if r.overtime_hours:
+                raise HTTPException(403, "Only the owner can enter overtime hours.")
         if _locked(db, staff.id, data.day):
             raise HTTPException(409, f"{staff.name}'s pay for this month is marked paid. Unmark it to change the days.")
         if r.status is None:
@@ -274,6 +305,82 @@ def mark_day(data: MarkDayIn, db: Session = Depends(get_db), user: TokenData = D
             row.status, row.overtime_hours, row.marked_by = r.status, r.overtime_hours, user.username
     db.commit()
     return get_day(data.day, db, user)
+
+
+@router.get("/{staff_id}/month")
+def get_staff_month(
+    staff_id: int,
+    month: str = MonthParam,
+    db: Session = Depends(get_db),
+    user: TokenData = Depends(get_current_user),
+):
+    """Per-staff whole-month sheet: every day of the month with attendance, OT, and (for owner) advances."""
+    staff = _get_staff(db, staff_id)
+    y, m = _ym(month)
+    days = payroll.month_days(y, m)
+    offs = _offs(_settings(db))
+    today = access.business_today()
+    slip = _slip(db, staff.id, y, m)
+    locked = bool(slip and slip.paid_on)
+    is_owner = access.is_owner(user)
+
+    marks = {
+        a.day: a
+        for a in db.query(Attendance).filter(
+            Attendance.staff_id == staff.id, Attendance.day >= days[0], Attendance.day <= days[-1]
+        )
+    }
+
+    advances_by_day: dict[date, list[dict]] = {}
+    advance_total = Decimal(0)
+    if is_owner:
+        for a in (
+            db.query(StaffAdvance)
+            .filter(StaffAdvance.staff_id == staff.id, StaffAdvance.day >= days[0], StaffAdvance.day <= days[-1])
+            .order_by(StaffAdvance.day, StaffAdvance.id)
+        ):
+            advances_by_day.setdefault(a.day, []).append(_advance_out(a))
+            advance_total += Decimal(a.amount)
+
+    totals = {k: 0 for k in ("present", "absent", "double", "one_half", "half", "leave", "off")}
+    ot_total = Decimal(0)
+    day_rows = []
+    for d in days:
+        mark = marks.get(d)
+        status = mark.status if mark else None
+        ot = Decimal(mark.overtime_hours) if mark else Decimal(0)
+        if status in totals:
+            totals[status] += 1
+        ot_total += ot
+        editable = (not locked) and d <= today and _works_on(staff, d)
+        day_rows.append({
+            "day": d.isoformat(),
+            "weekday": d.weekday(),
+            "weekly_off": d.weekday() in offs,
+            "status": status,
+            "overtime_hours": payroll._s(ot),
+            "editable": editable,
+            "advances": advances_by_day.get(d, []) if is_owner else [],
+        })
+
+    return {
+        "staff_id": staff.id,
+        "name": staff.name,
+        "phone": staff.phone if is_owner else None,
+        "pay_type": (staff.pay_type or "monthly") if is_owner else None,
+        "monthly_salary": str(staff.monthly_salary) if is_owner else None,
+        "joined_on": staff.joined_on.isoformat(),
+        "left_on": staff.left_on.isoformat() if staff.left_on else None,
+        "month": month,
+        "locked": locked,
+        "paid_on": slip.paid_on.isoformat() if slip and slip.paid_on else None,
+        "totals": {
+            **totals,
+            "overtime_hours": payroll._s(ot_total),
+            "advance_total": payroll._s(advance_total) if is_owner else "0",
+        },
+        "days": day_rows,
+    }
 
 
 # ---------- Pay (owner) ----------
@@ -372,6 +479,32 @@ def add_advance(staff_id: int, data: AdvanceIn, db: Session = Depends(get_db),
                         note=(data.note or "").strip() or None, recorded_by=user.username))
     db.commit()
     return list_advances(staff.id, db, user)
+
+
+@router.patch("/{staff_id}/advances/{advance_id}")
+def edit_advance(
+    staff_id: int,
+    advance_id: int,
+    data: AdvancePatch,
+    db: Session = Depends(get_db),
+    user: TokenData = Depends(get_current_owner),
+):
+    a = db.query(StaffAdvance).filter_by(id=advance_id, staff_id=staff_id).first()
+    if a is None:
+        raise HTTPException(404, "No such advance.")
+    if data.amount is not None:
+        repaid = sum((p.repayment for p in db.query(Payslip).filter_by(staff_id=staff_id)), Decimal(0))
+        other_given = sum(
+            (x.amount for x in db.query(StaffAdvance).filter_by(staff_id=staff_id) if x.id != advance_id),
+            Decimal(0),
+        )
+        if other_given + data.amount < repaid:
+            raise HTTPException(409, "Already repaid more than this on payslips. Lower the repayment first.")
+        a.amount = data.amount
+    if data.note is not None:
+        a.note = data.note.strip() or None
+    db.commit()
+    return list_advances(staff_id, db, user)
 
 
 @router.delete("/{staff_id}/advances/{advance_id}")

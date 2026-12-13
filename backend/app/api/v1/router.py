@@ -24,6 +24,7 @@ from app.api.v1.endpoints import (
     waste,
     batches,
     marys,
+    market_runs,
 )
 
 api_router = APIRouter()
@@ -56,6 +57,7 @@ _ROUTERS = [
     (attendance, "/staff", "staff", "branched"),
     (waste, "/waste", "waste", "branched"),
     (marys, "/marys", "marys-kitchen", "branched"),
+    (market_runs, "/market-runs", "market-runs", "branched"),
 ]
 for module, prefix, tag, scope in _ROUTERS:
     api_router.include_router(module.router, prefix=prefix, tags=[tag], dependencies=_SCOPES[scope])

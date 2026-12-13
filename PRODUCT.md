@@ -9,8 +9,9 @@ web
 ## Users
 
 - **Waiters** take orders table by table on their phones on the cafe floor. They can see table status, start orders, add items and kitchen notes, and view active orders. They cannot bill, cancel orders or edit the menu.
-- **Counter admin** stays at the counter and sees only today's data. This person settles bills, records split payments (cash, card, UPI), prints receipts and runs the cash counter and the daily inventory count.
-- **Owner** uses both a phone and a desktop and has full access: menu and category master data, bill and payment corrections, order history, analytics, dish-frequency reports, settings, and a read-only MCP connection for asking ChatGPT or Gemini about the business.
+- **Counter admin** stays at the counter and sees only today's data. This person settles bills, records split payments (cash, card, UPI), prints receipts and runs the cash counter, daily inventory count, daily sheet, waste log, and basic (P/A) staff attendance.
+- **Mary's Kitchen admin** runs the second branch (`mk`). They manage Mary's inventory, receive stock transfers from Lily, enter daily sales, run Mary's cash counter, and mark basic (P/A) attendance. They have no access to Lily's orders, menu, billing, or analytics.
+- **Owner** uses both a phone and a desktop and has full access across both branches: menu and category master data, bill and payment corrections, order history, analytics, dish-frequency reports, settings, inventory setup/recipes/vendors, staff/payroll, and a read-only MCP connection for asking ChatGPT or Gemini about the business.
 
 Staff are not tech-savvy. The interface has to be obvious and forgiving.
 
@@ -27,6 +28,7 @@ The system is built for one cafe's real workflow rather than as a generic POS. A
 - **Peak pressure: billing at the counter.** The admin settles bills, splits payments and prints receipts while customers queue. This is the moment the UI must never slow down or confuse.
 - Waiters place orders on phones during service. The kitchen receives printed chits with kitchen notes.
 - At close, the admin counts cash by denomination and does the daily stock count on a phone, aiming for under 15 minutes.
+- Inventory and ops screens (inventory, nightly count, daily purchase sheet, stock transfers, vendor ordering, stock log, setup, recipes, waste log, and staff attendance) are the current UX focus: they must be mobile-first, minimal, and optimized for quick everyday usage on a phone.
 - The owner checks analytics and history on either a phone or a desktop, at any time of day.
 - The business day and all "today" filters use IST.
 

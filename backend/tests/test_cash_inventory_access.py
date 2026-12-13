@@ -199,6 +199,77 @@ class TestCashCounterDateWindow:
         assert response.status_code == 200
 
 
+class TestCashCounterReopen:
+    def test_owner_can_reopen_verified_counter(self, client, auth_headers, owner_headers, monkeypatch):
+        from app.core.config import settings
+        from app.core.security import get_password_hash
+        monkeypatch.setattr(settings, "OWNER_PASSWORD_HASH", get_password_hash("secret"))
+
+        opened = client.post(
+            "/api/v1/cash-counter/open", json=_open_payload(TODAY), headers=auth_headers
+        )
+        assert opened.status_code == 201
+        counter_id = opened.json()["id"]
+
+        closed = client.post(
+            "/api/v1/cash-counter/close", json=_close_payload(TODAY), headers=auth_headers
+        )
+        assert closed.status_code == 200
+        assert closed.json()["status"] == "closed_pending_verification"
+
+        verified = client.post(
+            f"/api/v1/cash-counter/verify/{counter_id}",
+            json={"owner_password": "secret"},
+            headers=owner_headers,
+        )
+        assert verified.status_code == 200
+        assert verified.json()["status"] == "verified"
+
+        # Admin without owner password cannot reopen
+        denied = client.post(
+            f"/api/v1/cash-counter/reopen/{counter_id}",
+            json={},
+            headers=auth_headers,
+        )
+        assert denied.status_code == 403
+
+        # Owner can reopen even after verification
+        reopened = client.post(
+            f"/api/v1/cash-counter/reopen/{counter_id}",
+            json={},
+            headers=owner_headers,
+        )
+        assert reopened.status_code == 200
+        assert reopened.json()["status"] == "open"
+        assert reopened.json()["is_verified"] is False
+        assert reopened.json()["closing_balance"] is None
+
+    def test_owner_can_reopen_previous_day_admin_cannot(
+        self, client, auth_headers, owner_headers, yesterdays_counter
+    ):
+        closed = client.post(
+            "/api/v1/cash-counter/close",
+            json=_close_payload(YESTERDAY),
+            headers=owner_headers,
+        )
+        assert closed.status_code == 200
+        counter_id = closed.json()["id"]
+
+        admin_attempt = client.post(
+            f"/api/v1/cash-counter/reopen/{counter_id}",
+            json={"owner_password": "secret"},
+            headers=auth_headers,
+        )
+        assert admin_attempt.status_code == 403
+
+        owner_attempt = client.post(
+            f"/api/v1/cash-counter/reopen/{counter_id}",
+            headers=owner_headers,
+        )
+        assert owner_attempt.status_code == 200
+        assert owner_attempt.json()["status"] == "open"
+
+
 # ============================================================================
 # Inventory
 # ============================================================================

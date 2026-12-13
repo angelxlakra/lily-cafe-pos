@@ -54,6 +54,7 @@ export default function CashCounterPage() {
                 {!todayCounter && <OpenCounterForm />}
                 {todayCounter?.status === 'open' && <CloseCounterForm counter={todayCounter} />}
                 {todayCounter?.status === 'closed_pending_verification' && <VerifyCounterForm counter={todayCounter} />}
+                {todayCounter?.status === 'verified' && <VerifiedCounterCard counter={todayCounter} />}
 
                 {/* History Section */}
                 <CashCounterHistory />
@@ -685,6 +686,76 @@ function VerifyCounterForm({ counter }: { counter: any }) {
   );
 }
 
+function VerifiedCounterCard({ counter }: { counter: any }) {
+  const { isOwner } = useAuth();
+  const [showReopenModal, setShowReopenModal] = useState(false);
+  const variance = counter.variance !== null ? parseFloat(counter.variance) : 0;
+
+  return (
+    <>
+      <div className="card p-6 animate-fade-in border border-info/40">
+        <div className="flex items-start justify-between gap-4 mb-4">
+          <div className="flex items-center gap-2">
+            <CheckCircle size={24} className="text-info" />
+            <div>
+              <h3 className="text-lg font-heading text-neutral-text-dark">Counter Verified</h3>
+              <p className="text-xs text-neutral-text-muted">
+                Verified by {counter.verified_by || 'owner'}
+                {counter.verified_at ? ` · ${formatDateTime(counter.verified_at)}` : ''}
+              </p>
+            </div>
+          </div>
+          {isOwner && (
+            <button
+              type="button"
+              onClick={() => setShowReopenModal(true)}
+              className="btn-secondary text-warning border-warning/30 hover:bg-warning/10 flex items-center gap-2"
+            >
+              <LockOpen size={16} />
+              Reopen Counter
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+          <div className="p-3 rounded-lg bg-neutral-background">
+            <div className="text-xs text-neutral-text-muted">Opening</div>
+            <div className="font-mono font-bold text-neutral-text-dark mt-0.5">
+              {rupees(parseFloat(counter.opening_balance))}
+            </div>
+          </div>
+          <div className="p-3 rounded-lg bg-neutral-background">
+            <div className="text-xs text-neutral-text-muted">Counted Closing</div>
+            <div className="font-mono font-bold text-neutral-text-dark mt-0.5">
+              {counter.closing_balance != null ? rupees(parseFloat(counter.closing_balance)) : '—'}
+            </div>
+          </div>
+          <div className="p-3 rounded-lg bg-neutral-background">
+            <div className="text-xs text-neutral-text-muted">Variance</div>
+            <div className={`font-mono font-bold mt-0.5 ${
+              variance === 0 ? 'text-success' : variance > 0 ? 'text-warning' : 'text-error'
+            }`}>
+              {variance === 0 ? '₹0' : `${variance > 0 ? '+' : '-'}₹${Math.abs(variance).toLocaleString('en-IN')}`}
+            </div>
+          </div>
+        </div>
+
+        {counter.notes && (
+          <p className="mt-3 text-xs text-neutral-text-muted bg-neutral-background p-2.5 rounded-lg">
+            {counter.notes}
+          </p>
+        )}
+      </div>
+
+      <ReopenCounterModal
+        isOpen={showReopenModal}
+        onClose={() => setShowReopenModal(false)}
+        counter={counter}
+      />
+    </>
+  );
+}
+
 interface ReopenCounterModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -692,17 +763,18 @@ interface ReopenCounterModalProps {
 }
 
 function ReopenCounterModal({ isOpen, onClose, counter }: ReopenCounterModalProps) {
+  const { isOwner } = useAuth();
   const [password, setPassword] = useState('');
   const reopenCounter = useReopenCashCounter();
   const isReopening = reopenCounter.isPending;
 
   const handleReopen = async () => {
-    if (!password) return;
+    if (!isOwner && !password) return;
 
     try {
       await reopenCounter.mutateAsync({
         id: counter.id,
-        data: { owner_password: password },
+        data: password ? { owner_password: password } : {},
       });
 
       toast.success("Counter reopened successfully!", {
@@ -750,30 +822,34 @@ function ReopenCounterModal({ isOpen, onClose, counter }: ReopenCounterModalProp
               <div>
                 <p className="font-medium mb-1">⚠️ Important:</p>
                 <p className="text-neutral-text-muted">
-                  Only reopen if you need to fix a counting mistake. This requires owner password verification.
+                  {isOwner
+                    ? 'Only reopen if you need to fix a counting mistake. The closing count will be cleared.'
+                    : 'Only reopen if you need to fix a counting mistake. This requires owner password verification.'}
                 </p>
               </div>
             </div>
           </div>
 
-          <div className="mb-4">
-            <label className="block text-sm font-medium text-neutral-text-muted mb-1">Owner Password</label>
-            <input
-              type="password"
-              required
-              value={password}
-              onChange={e => setPassword(e.target.value)}
-              className="input-field"
-              placeholder="Enter owner password"
-              disabled={isReopening}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && password) {
-                  e.preventDefault();
-                  handleReopen();
-                }
-              }}
-            />
-          </div>
+          {!isOwner && (
+            <div className="mb-4">
+              <label className="block text-sm font-medium text-neutral-text-muted mb-1">Owner Password</label>
+              <input
+                type="password"
+                required
+                value={password}
+                onChange={e => setPassword(e.target.value)}
+                className="input-field"
+                placeholder="Enter owner password"
+                disabled={isReopening}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && password) {
+                    e.preventDefault();
+                    handleReopen();
+                  }
+                }}
+              />
+            </div>
+          )}
           
           <div className="flex gap-3 w-full">
             <button
@@ -785,7 +861,7 @@ function ReopenCounterModal({ isOpen, onClose, counter }: ReopenCounterModalProp
             </button>
             <button
               onClick={handleReopen}
-              disabled={isReopening || !password}
+              disabled={isReopening || (!isOwner && !password)}
               className="flex-1 py-2.5 px-4 rounded-xl font-bold bg-warning text-coffee-dark hover:bg-warning/90 transition-colors disabled:opacity-50 shadow-lg shadow-warning/20 flex items-center justify-center gap-2"
             >
               {isReopening && (

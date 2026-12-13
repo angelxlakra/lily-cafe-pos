@@ -107,6 +107,7 @@ export default function Sidebar() {
               ))}
             </div>
           )}
+          {/* Daily Counter Operations */}
           {!marys && (
             <NavItem
               to="/admin/active-orders"
@@ -125,24 +126,6 @@ export default function Sidebar() {
               isCollapsed={isCollapsed}
             />
           )}
-          {role === 'owner' && (
-            <NavItem
-              to="/admin/analytics"
-              icon={<ChartLine size={24} weight="duotone" />}
-              label="Analytics"
-              onClick={handleCloseMobile}
-              isCollapsed={isCollapsed}
-            />
-          )}
-          {role === 'owner' && (
-            <NavItem
-              to="/admin/settings"
-              icon={<Gear size={24} weight="duotone" />}
-              label="Settings"
-              onClick={handleCloseMobile}
-              isCollapsed={isCollapsed}
-            />
-          )}
           <NavItem
             to="/admin/cash-counter"
             icon={<CurrencyInr size={24} />}
@@ -157,27 +140,48 @@ export default function Sidebar() {
             onClick={handleCloseMobile}
             isCollapsed={isCollapsed}
           />
+
+          {/* Management & Insights */}
           {!marys && (
-            <>
-              <NavItem
-                to="/admin/menu"
-                icon={<MenuManagementIcon />}
-                label="Menu Management"
-                onClick={handleCloseMobile}
-                isCollapsed={isCollapsed}
-              />
+            <NavItem
+              to="/admin/menu"
+              icon={<MenuManagementIcon />}
+              label="Menu Management"
+              onClick={handleCloseMobile}
+              isCollapsed={isCollapsed}
+            />
+          )}
+          {role === 'owner' && (
+            <NavItem
+              to="/admin/analytics"
+              icon={<ChartLine size={24} weight="duotone" />}
+              label="Analytics"
+              onClick={handleCloseMobile}
+              isCollapsed={isCollapsed}
+            />
+          )}
 
-              {/* Divider */}
-              <div className="border-t border-coffee-light my-4"></div>
-
-              <NavItem
-                to="/tables"
-                icon={<WaiterViewIcon />}
-                label="Waiter View"
-                onClick={handleCloseMobile}
-                isCollapsed={isCollapsed}
-              />
-            </>
+          {/* Configuration & Floor */}
+          {(role === 'owner' || !marys) && (
+            <div className="border-t border-coffee-light my-4"></div>
+          )}
+          {role === 'owner' && (
+            <NavItem
+              to="/admin/settings"
+              icon={<Gear size={24} weight="duotone" />}
+              label="Settings"
+              onClick={handleCloseMobile}
+              isCollapsed={isCollapsed}
+            />
+          )}
+          {!marys && (
+            <NavItem
+              to="/tables"
+              icon={<WaiterViewIcon />}
+              label="Waiter View"
+              onClick={handleCloseMobile}
+              isCollapsed={isCollapsed}
+            />
           )}
         </nav>
 

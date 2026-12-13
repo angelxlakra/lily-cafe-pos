@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '../hooks/useAuth';
 import { inventoryApi } from '../api/inventory';
 import CountRow from './CountRow';
 import CountReviewSheet from './CountReviewSheet';
@@ -25,6 +26,8 @@ const ADVANCE_DELAY_MS = 350;
 const formatTime = (date: Date) => date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 export default function CountPage() {
+  const { branch } = useAuth();
+  const branchTag = branch === 'mk' ? 'mk' : 'lily';
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { data: groups, isLoading, isError, refetch } = useQuery({
@@ -176,7 +179,7 @@ export default function CountPage() {
   if (result) {
     const { count, at } = result;
     return (
-      <main className="ops ops-count ops-count-done">
+      <main className="ops ops-count ops-count-done" data-branch={branchTag}>
         <div className="done-card">
           <div className="done-mark" aria-hidden>✓</div>
           <h1>Count saved</h1>
@@ -199,7 +202,7 @@ export default function CountPage() {
   const progress = items.length ? (countedTotal / items.length) * 100 : 0;
 
   return (
-    <div className="ops ops-count">
+    <div className="ops ops-count" data-branch={branchTag}>
       <h1 className="sr-only">Tonight's count</h1>
 
       {/* The one pinned layer: exit, where you are, progress */}

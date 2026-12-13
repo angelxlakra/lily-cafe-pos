@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { CaretDown, X } from '@phosphor-icons/react';
 import { inventoryApi } from '../api/inventory';
 import { useAuth } from '../hooks/useAuth';
 import { useInventoryItems } from '../hooks/useInventory';
@@ -55,7 +56,8 @@ function countedText(item: InventoryItem, today: string): string {
 }
 
 export default function OpsInventoryPage() {
-  const { isOwner } = useAuth();
+  const { isOwner, branch } = useAuth();
+  const branchShort = branch === 'mk' ? "Mary's" : 'Lily';
   const items = useInventoryItems({ is_active: true });
   const counts = useQuery({ queryKey: ['inventory', 'counts', 'recent', 'ops'], queryFn: () => inventoryApi.getCounts(20) });
   // The server's business date (the count night runs to 04:00); local while it loads.
@@ -65,6 +67,7 @@ export default function OpsInventoryPage() {
     return d && Object.keys(d.counts).length > 0 ? d : null;
   });
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [showNights, setShowNights] = useState(false);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
 
@@ -87,32 +90,57 @@ export default function OpsInventoryPage() {
     return [...byName.entries()].sort(([a], [b]) => Number(a === MADE) - Number(b === MADE));
   }, [all, search, filter]);
 
-  if (items.isError) return <p className="err">{describeApiError(items.error)}</p>;
+  if (items.isError) {
+    return (
+      <div className="ops-inv-error" role="alert">
+        <p className="err">{describeApiError(items.error)}</p>
+        <button type="button" className="btn ghost" onClick={() => items.refetch()}>Retry</button>
+      </div>
+    );
+  }
   if (!all) return <p className="muted">Loading…</p>;
 
   const nights = lastNights(counts.data ?? [], today);
+  const tonight = nights[0]?.count;
+  const tonightSummary = counts.isPending
+    ? 'Checking…'
+    : tonight
+      ? `Tonight · ${tonight.items_checked}/${tonight.items_total}`
+      : 'Not counted tonight';
   const FILTERS: { id: Filter; label: string }[] = [
     { id: 'all', label: 'All' }, { id: 'low', label: `Low (${lowCount})` }, { id: 'made', label: `Made here (${madeCount})` },
   ];
 
   return (
     <>
-      <h1>Inventory</h1>
-      <p className="muted">{all.length} items · stock value {rupees(totalValue)}</p>
+      <header className="ops-inv-head">
+        <div>
+          <h1>Inventory</h1>
+          <p className="muted ops-inv-summary">{all.length} items · stock value <span className="n">{rupees(totalValue)}</span></p>
+        </div>
+        {isOwner && <Link to="/admin/ops/setup" className="btn ghost ops-link-btn ops-inv-edit-all">Edit all</Link>}
+      </header>
       <div className="ops-inv">
         <aside className="ops-inv-side">
-          <h2>Daily count</h2>
-          <Link to="/admin/ops/count" className="btn ops-link-btn">{draft ? "Continue tonight's count" : "Start tonight's count"}</Link>
+          <div className="ops-inv-side-head">
+            <h2>Daily count</h2>
+            <span className={`ops-inv-tonight${tonight ? ' done' : ''}`}>{tonightSummary}</span>
+          </div>
+          <Link to="/admin/ops/count" className="btn ops-link-btn">
+            {isOwner
+              ? (draft ? `Continue ${branchShort}'s count` : `Start ${branchShort}'s count`)
+              : (draft ? "Continue tonight's count" : "Start tonight's count")}
+          </Link>
           {draft && (
-            <>
+            <div className="ops-inv-draft">
               <p className="muted">
                 {Object.keys(draft.counts).length} counted on this phone · started{' '}
                 {new Date(draft.startedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
               </p>
-              <button type="button" className="text-btn" onClick={() => setConfirmDiscard(true)}>Discard</button>
+              <button type="button" className="text-btn bad" onClick={() => setConfirmDiscard(true)}>Discard</button>
               <OpsConfirm
                 open={confirmDiscard}
-                title="Discard tonight's count?"
+                title={isOwner ? `Discard ${branchShort}'s count?` : "Discard tonight's count?"}
                 message={Object.keys(draft.counts).length === 1
                   ? 'The 1 entry on this phone will be lost. Nothing saved changes.'
                   : `The ${Object.keys(draft.counts).length} entries on this phone will be lost. Nothing saved changes.`}
@@ -121,29 +149,59 @@ export default function OpsInventoryPage() {
                 onClose={() => setConfirmDiscard(false)}
                 onConfirm={() => { clearCountDraft(); setDraft(null); setConfirmDiscard(false); }}
               />
-            </>
+            </div>
           )}
-          <table className="ops-nights">
-            <caption className="sr-only">Last {NIGHTS} nights</caption>
-            <tbody>
-              {nights.map(({ date, count }) => (
-                <tr key={date}>
-                  <td>{nightLabel(date)}</td>
-                  {count
-                    ? <><td>{count.counted_by}</td><td className="n">{count.items_checked} / {count.items_total}</td></>
-                    : <td colSpan={2} className="muted">no count</td>}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {counts.isError && <p className="err">{describeApiError(counts.error)}</p>}
+          <button
+            type="button"
+            className="ops-nights-toggle"
+            aria-expanded={showNights}
+            aria-controls="ops-nights-panel"
+            onClick={() => setShowNights(s => !s)}
+          >
+            <span>Last {NIGHTS} nights</span>
+            <CaretDown size={18} weight="bold" aria-hidden="true" className={showNights ? 'open' : undefined} />
+          </button>
+          <div id="ops-nights-panel" className={`ops-nights-wrap${showNights ? ' open' : ''}`}>
+            <table className="ops-nights">
+              <caption className="sr-only">Last {NIGHTS} nights</caption>
+              <tbody>
+                {nights.map(({ date, count }) => (
+                  <tr key={date}>
+                    <td>{nightLabel(date)}</td>
+                    {count
+                      ? <><td>{count.counted_by}</td><td className="n">{count.items_checked} / {count.items_total}</td></>
+                      : <td colSpan={2} className="muted">no count</td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {counts.isError && (
+              <div className="ops-inv-error">
+                <p className="err">{describeApiError(counts.error)}</p>
+                <button type="button" className="text-btn" onClick={() => counts.refetch()}>Retry</button>
+              </div>
+            )}
+          </div>
         </aside>
         <div className="ops-inv-main">
           <div className="ops-filters">
-            <input
-              type="search" className="grow" placeholder="Search items or brands" aria-label="Search items"
-              value={search} onChange={e => setSearch(e.target.value)}
-            />
+            <div className="ops-search-wrap grow">
+              <input
+                type="search" className="ops-search-in" placeholder="Search items or brands" aria-label="Search items"
+                enterKeyHint="search" autoCorrect="off" autoCapitalize="none"
+                value={search} onChange={e => setSearch(e.target.value)}
+              />
+              {search && (
+                <button
+                  type="button"
+                  className="ops-search-clear"
+                  aria-label="Clear search"
+                  onClick={() => setSearch('')}
+                >
+                  <X size={18} weight="bold" aria-hidden="true" />
+                </button>
+              )}
+            </div>
             <div className="chips" role="group" aria-label="Filter">
               {FILTERS.map(f => (
                 <button key={f.id} type="button" className={`chip${filter === f.id ? ' on' : ''}`} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
@@ -151,7 +209,6 @@ export default function OpsInventoryPage() {
                 </button>
               ))}
             </div>
-            {isOwner && <Link to="/admin/ops/setup" className="btn ghost ops-link-btn">Edit all</Link>}
           </div>
           <div className="ops-wrap">
             <table className="ops-t ops-inv-t">
@@ -163,33 +220,60 @@ export default function OpsInventoryPage() {
               </thead>
               {groups.map(([group, rows]) => (
                 <tbody key={group}>
-                  <tr className="cat"><th colSpan={8} scope="colgroup">{group}</th></tr>
+                  <tr className="cat">
+                    <th colSpan={8} scope="colgroup">
+                      <span className="cat-head">
+                        <span>{group}</span>
+                        <span className="cat-count">{rows.length}</span>
+                      </span>
+                    </th>
+                  </tr>
                   {rows.map(item => {
                     const value = valueOf(item);
                     const price = itemPrice(item);
+                    const presence = isPresence(item);
+                    const priceSub = price ? (price.rate ? `${price.typed} (${price.rate})` : price.typed) : noPrice(item);
+                    const mrpHidden = item.has_recipe || presence || (!isOwner && !item.mrp);
                     return (
-                      <tr key={item.id} className="row">
+                      <tr key={item.id} className={`row${item.is_low_stock ? ' row-low' : ''}`}>
                         <td className="name">
-                          {item.name}{item.has_recipe && <> <span className="pill made">made</span></>}
-                          <span className="sub">{[item.brand, price?.typed ?? noPrice(item)].filter(Boolean).join(' · ')}</span>
+                          <span className="name-line">
+                            {item.name}{item.has_recipe && <> <span className="pill made">made</span></>}
+                          </span>
+                          <span className="sub">{[item.brand, priceSub].filter(Boolean).join(' · ')}</span>
                         </td>
                         <td className="brand">{item.brand ?? ''}</td>
                         <td className="n stock">{item.is_low_stock ? <span className="pill bad">{stockText(item)}</span> : stockText(item)}</td>
-                        <td className="n alert">{alertText(item)}</td>
+                        <td className={`n alert${presence ? ' none' : ''}`}>{alertText(item)}</td>
                         <td className="n price"><PriceText shown={price} empty={noPrice(item)} /></td>
-                        {item.has_recipe || isPresence(item) ? <td className="n mrp none">—</td> : (
-                          <td className={`n mrp${!isOwner && !item.mrp ? ' none' : ''}`}>
-                            <MrpCell key={`${item.id}:${editText(item.mrp, item.unit)}`} item={item} editable={isOwner} />
+                        {item.has_recipe || presence ? <td className="n mrp none">—</td> : (
+                          <td className={`n mrp${mrpHidden ? ' none' : ''}${isOwner ? ' editable' : ''}`}>
+                            <MrpCell key={`${item.id}:${editText(item.mrp, item.unit)}`} item={item} editable={isOwner} tapToEditMobile />
                           </td>
                         )}
-                        <td className="n val">{value == null ? '' : rupees(value)}</td>
+                        <td className={`n val${value == null ? ' none' : ''}`}>{value == null ? '' : rupees(value)}</td>
                         <td className="counted muted">{countedText(item, today)}</td>
                       </tr>
                     );
                   })}
                 </tbody>
               ))}
-              {groups.length === 0 && <tbody><tr><td colSpan={8} className="muted">{all.length === 0 ? 'No items yet.' : 'Nothing matches.'}</td></tr></tbody>}
+              {groups.length === 0 && (
+                <tbody>
+                  <tr className="empty-row">
+                    <td colSpan={8} className="muted">
+                      {all.length === 0 ? 'No items yet.' : (
+                        <span className="ops-empty-filter">
+                          Nothing matches.
+                          <button type="button" className="text-btn" onClick={() => { setSearch(''); setFilter('all'); }}>
+                            Clear filters
+                          </button>
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                </tbody>
+              )}
             </table>
           </div>
         </div>

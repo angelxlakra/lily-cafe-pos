@@ -282,3 +282,15 @@ def test_sales_edit_history_refuses_update_too(client, test_db):
     with pytest.raises(Exception, match="append-only"):
         test_db.execute(text("UPDATE daily_sales_edits SET reason = 'x'"))
     test_db.rollback()
+
+
+def test_each_branch_has_its_own_attendance_settings(client):
+    """Mary's staff pages read and write Mary's settings row, not Lily's (was a 500 once Lily had one)."""
+    staff = "/api/v1/staff"
+    assert client.put(f"{staff}/settings", headers=OWNER, json={"weekly_offs": [0], "paid_leaves_per_month": 2}).status_code == 200
+    r = client.get(f"{staff}/settings", headers=OWNER_AT_MK)
+    assert r.status_code == 200, r.text
+    assert r.json()["weekly_offs"] == []
+    assert client.put(f"{staff}/settings", headers=OWNER_AT_MK, json={"weekly_offs": [6]}).status_code == 200
+    assert client.get(f"{staff}/settings", headers=OWNER).json()["weekly_offs"] == [0]
+    assert client.get(f"{staff}/settings", headers=OWNER_AT_MK).json()["weekly_offs"] == [6]

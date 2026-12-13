@@ -39,12 +39,27 @@ def compute(
     carry_in: Decimal,
     carry_over: bool,
     repayment: Decimal,
+    pay_type: str = "monthly",
+    hours_per_day: Decimal = Decimal(8),
 ) -> dict:
     days = month_days(year, month)
-    day_rate = Decimal(salary) / len(days)
+    shift_hours = Decimal(hours_per_day) if Decimal(hours_per_day) > ZERO else Decimal(8)
+    if pay_type == "daily":
+        day_rate = Decimal(salary)
+        hourly_rate = day_rate / shift_hours
+    elif pay_type == "hourly":
+        hourly_rate = Decimal(salary)
+        day_rate = hourly_rate * shift_hours
+    else:
+        day_rate = Decimal(salary) / len(days)
+        hourly_rate = day_rate / shift_hours
+    eff_ot_rate = Decimal(overtime_rate) if Decimal(overtime_rate) > ZERO else hourly_rate
+
     allowance = Decimal(leaves_per_month) + carry_in
     left = allowance
-    counts = {k: ZERO for k in ("present", "half", "absent", "leave_paid", "leave_unpaid", "off_paid", "off_unpaid", "unmarked")}
+    counts = {k: ZERO for k in (
+        "present", "double", "one_half", "half", "absent", "leave_paid", "leave_unpaid", "off_paid", "off_unpaid", "unmarked"
+    )}
     paid_days = ZERO
     ot_hours = ZERO
     leave_used = ZERO
@@ -59,6 +74,12 @@ def compute(
         if status == "present":
             counts["present"] += 1
             paid_days += 1
+        elif status == "double":
+            counts["double"] += 1
+            paid_days += Decimal(2)
+        elif status == "one_half":
+            counts["one_half"] += 1
+            paid_days += Decimal("1.5")
         elif status == "half":
             counts["half"] += 1
             paid_days += Decimal("0.5")
@@ -81,12 +102,15 @@ def compute(
             counts["unmarked"] += 1
 
     gross = day_rate * paid_days
-    overtime = ot_hours * Decimal(overtime_rate)
+    overtime = ot_hours * eff_ot_rate
     net = (gross + overtime - Decimal(repayment)).quantize(Decimal(1), ROUND_HALF_UP)
     return {
         "days_in_month": len(days),
+        "pay_type": pay_type,
+        "hours_per_day": _s(shift_hours),
         "salary": _s(Decimal(salary)),
         "day_rate": _s(day_rate.quantize(PAISE, ROUND_HALF_UP)),
+        "hourly_rate": _s(hourly_rate.quantize(PAISE, ROUND_HALF_UP)),
         "counts": {k: _s(v) for k, v in counts.items()},
         "paid_days": _s(paid_days),
         "leave_allowance": _s(allowance),
@@ -94,7 +118,7 @@ def compute(
         "leave_carry_out": _s(max(left, ZERO) if carry_over else ZERO),
         "gross": _s(gross.quantize(PAISE, ROUND_HALF_UP)),
         "overtime_hours": _s(ot_hours),
-        "overtime_rate": _s(Decimal(overtime_rate)),
+        "overtime_rate": _s(eff_ot_rate.quantize(PAISE, ROUND_HALF_UP)),
         "overtime": _s(overtime.quantize(PAISE, ROUND_HALF_UP)),
         "repayment": _s(Decimal(repayment)),
         "net": int(net),

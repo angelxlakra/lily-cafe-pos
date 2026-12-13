@@ -16,6 +16,7 @@ import type { DayItemColumns, InventoryItem, Purchase, PurchaseEditEntry, Purcha
 import { useApproveAllPrices, useOverview, usePendingPrices, usePurchaseDay, useReviewPrice } from './api';
 import type { PendingPrice, RippleDish } from './api';
 import { DayBatches } from './Batches';
+import { MorningRunInvoiceCard } from './MorningRunPage';
 
 const NEW_ITEM_UNITS = ['kg', 'L', 'pcs', 'pack', 'bottle'];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -284,6 +285,7 @@ export default function DailySheetPage() {
       {dayQuery.isError && <p role="alert" className="err">{describeApiError(dayQuery.error)}</p>}
 
       {editable && branch === 'mk' && <p className="muted">Mary's Kitchen buys nothing itself: stock comes from Lily Cafe on the Transfers page, and shows here as the day's In.</p>}
+      {editable && isToday && branch !== 'mk' && <MorningRunInvoiceCard />}
       {editable && branch !== 'mk' && (
         <form className="ops-line" aria-label="New line" onSubmit={e => { e.preventDefault(); submit(); }}>
           <div className="ops-pick item">

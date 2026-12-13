@@ -3,10 +3,36 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import apiClient from '../api/client';
 
-export type Status = 'present' | 'half' | 'absent' | 'leave' | 'off';
+export type Status = 'present' | 'absent' | 'double' | 'one_half' | 'half' | 'leave' | 'off';
+export type PayType = 'monthly' | 'daily' | 'hourly';
+
+export const ADMIN_STATUSES: Status[] = ['present', 'absent'];
+export const OWNER_STATUSES: Status[] = ['present', 'absent', 'double', 'one_half', 'half', 'leave', 'off'];
 
 export const STATUS_WORDS: Record<Status, string> = {
-  present: 'Present', half: 'Half day', absent: 'Absent', leave: 'Leave', off: 'Off',
+  present: 'Present (P)',
+  absent: 'Absent (A)',
+  double: 'P + P (2×)',
+  one_half: 'P + 1/2 (1.5×)',
+  half: 'Half day (½)',
+  leave: 'Paid Leave (PL)',
+  off: 'Weekly Off',
+};
+
+export const STATUS_SHORT: Record<Status, string> = {
+  present: 'P',
+  absent: 'A',
+  double: 'P + P',
+  one_half: 'P + 1/2',
+  half: '1/2',
+  leave: 'PL',
+  off: 'Off',
+};
+
+export const PAY_TYPE_LABELS: Record<PayType, string> = {
+  monthly: 'Monthly',
+  daily: 'Per day',
+  hourly: 'Per hour',
 };
 
 export interface Staff {
@@ -14,6 +40,8 @@ export interface Staff {
   name: string;
   phone: string | null;
   monthly_salary: string;
+  pay_type: PayType;
+  hours_per_day: string;
   overtime_rate: string;
   joined_on: string;
   /** Last working day; null while they still work here. */
@@ -49,9 +77,12 @@ export interface Payslip {
   joined_on: string;
   left_on: string | null;
   days_in_month: number;
+  pay_type?: PayType;
+  hours_per_day?: string;
   salary: string;
   day_rate: string;
-  counts: Record<'present' | 'half' | 'absent' | 'leave_paid' | 'leave_unpaid' | 'off_paid' | 'off_unpaid' | 'unmarked', string>;
+  hourly_rate?: string;
+  counts: Record<'present' | 'double' | 'one_half' | 'half' | 'absent' | 'leave_paid' | 'leave_unpaid' | 'off_paid' | 'off_unpaid' | 'unmarked', string>;
   paid_days: string;
   leave_allowance: string;
   leave_used: string;
@@ -69,10 +100,46 @@ export interface Payslip {
 export interface Advance { id: number; day: string; amount: string; note: string | null; recorded_by: string }
 export interface Advances { advances: Advance[]; balance: string }
 
+export interface StaffMonthDay {
+  day: string;
+  weekday: number;
+  weekly_off: boolean;
+  status: Status | null;
+  overtime_hours: string;
+  editable: boolean;
+  advances: Advance[];
+}
+
+export interface StaffMonth {
+  staff_id: number;
+  name: string;
+  phone: string | null;
+  pay_type: PayType | null;
+  monthly_salary: string | null;
+  joined_on: string;
+  left_on: string | null;
+  month: string;
+  locked: boolean;
+  paid_on: string | null;
+  totals: {
+    present: number;
+    absent: number;
+    double: number;
+    one_half: number;
+    half: number;
+    leave: number;
+    off: number;
+    overtime_hours: string;
+    advance_total: string;
+  };
+  days: StaffMonthDay[];
+}
+
 const keys = {
   staff: ['staff'] as const,
   settings: ['staff', 'settings'] as const,
   day: (day: string) => ['staff', 'attendance', day] as const,
+  month: (id: number, month: string) => ['staff', 'month', id, month] as const,
   pay: (month: string) => ['staff', 'pay', month] as const,
   advances: (id: number) => ['staff', 'advances', id] as const,
 };
@@ -82,6 +149,8 @@ const get = async <T,>(url: string, params?: object) => (await apiClient.get<T>(
 export const useStaff = () => useQuery({ queryKey: keys.staff, queryFn: () => get<Staff[]>('/staff') });
 export const useStaffSettings = () => useQuery({ queryKey: keys.settings, queryFn: () => get<StaffSettings>('/staff/settings') });
 export const useMarkDay = (day: string) => useQuery({ queryKey: keys.day(day), queryFn: () => get<MarkDay>('/staff/attendance', { day }) });
+export const useStaffMonth = (id: number, month: string) =>
+  useQuery({ queryKey: keys.month(id, month), queryFn: () => get<StaffMonth>(`/staff/${id}/month`, { month }), enabled: !!id && !!month });
 export const usePay = (month: string) => useQuery({ queryKey: keys.pay(month), queryFn: () => get<Payslip[]>('/staff/pay', { month }) });
 export const useAdvances = (id: number) => useQuery({ queryKey: keys.advances(id), queryFn: () => get<Advances>(`/staff/${id}/advances`) });
 
@@ -104,5 +173,7 @@ export const useMarkPaid = () => useStaffMutation(({ id, month, paid_on }: { id:
     : apiClient.delete(`/staff/${id}/payslip/paid`, { params: { month } }));
 export const useAddAdvance = () => useStaffMutation(({ id, ...data }: { id: number; day: string; amount: string; note: string }) =>
   apiClient.post(`/staff/${id}/advances`, data));
+export const useEditAdvance = () => useStaffMutation(({ id, advanceId, ...data }: { id: number; advanceId: number; amount?: string; note?: string }) =>
+  apiClient.patch(`/staff/${id}/advances/${advanceId}`, data));
 export const useDeleteAdvance = () => useStaffMutation(({ id, advanceId }: { id: number; advanceId: number }) =>
   apiClient.delete(`/staff/${id}/advances/${advanceId}`));

@@ -8,13 +8,13 @@ import { useSidebar } from '../context/SidebarContext';
 import EmptyState from '../components/EmptyState';
 import DatePickerWithQuickFilters from '../components/DatePickerWithQuickFilters';
 import SortableTableHeader from '../components/SortableTableHeader';
-import { useOrderHistory, useOrder, useUpdatePayments, useCancelOrder, useOrderItemChanges, useOrderAuditEvents } from '../hooks/useOrders';
+import { useOrderHistory, useOrder, useUpdatePayments, useCancelOrder, useReopenOrder, useOrderItemChanges, useOrderAuditEvents } from '../hooks/useOrders';
 import { useAuth } from '../hooks/useAuth';
 import { useAppConfig } from '../hooks/useConfig';
 import { useSortableTable } from '../hooks/useSortableTable';
 import { formatCurrency } from '../utils/formatCurrency';
 import { formatDateTime, localDate } from '../utils/formatDateTime';
-import { CalendarDots, Printer, PencilSimple, MagnifyingGlass, X, CaretLeft, CaretRight, Trash } from '@phosphor-icons/react';
+import { CalendarDots, Printer, PencilSimple, MagnifyingGlass, X, CaretLeft, CaretRight, Trash, ArrowCounterClockwise } from '@phosphor-icons/react';
 import { UpiIcon, CashIcon, CardIcon } from '../components/icons/PaymentIcons';
 import DailyRevenueModal from '../components/DailyRevenueModal';
 import EditPaymentsModal from '../components/EditPaymentsModal';
@@ -133,6 +133,7 @@ export default function OrderHistoryPage() {
   const { data: appConfig } = useAppConfig();
   const updatePaymentsMutation = useUpdatePayments();
   const cancelOrderMutation = useCancelOrder();
+  const reopenOrderMutation = useReopenOrder();
 
   // Filter orders based on search query and status
   const filteredOrders = useMemo(() => {
@@ -236,6 +237,15 @@ export default function OrderHistoryPage() {
     } catch (error) {
       console.error('Failed to cancel order:', error);
       alert('Failed to cancel order. Please try again.');
+    }
+  };
+
+  const handleReopenOrder = async (order: Order) => {
+    if (!window.confirm(`Restore order ${order.order_number} (Table ${order.table_number})?`)) return;
+    try {
+      await reopenOrderMutation.mutateAsync(order.id);
+    } catch (error: any) {
+      alert(error?.response?.data?.detail || 'Failed to reopen order.');
     }
   };
 
@@ -587,6 +597,17 @@ export default function OrderHistoryPage() {
                               </button>
                             </>
                           )}
+                          {isOwner && order.status === 'canceled' && (
+                            <button
+                              onClick={() => handleReopenOrder(order)}
+                              disabled={reopenOrderMutation.isPending}
+                              className="px-3 py-1 text-sm bg-warning/10 border border-warning/40 text-warning hover:bg-warning hover:text-coffee-dark rounded-md transition-colors flex items-center gap-1 disabled:opacity-50"
+                              title="Reopen Order"
+                            >
+                              <ArrowCounterClockwise size={16} weight="bold" />
+                              <span className="hidden lg:inline">Reopen</span>
+                            </button>
+                          )}
                           <button
                             onClick={() => handleViewDetails(order.id)}
                             className="px-3 py-1 text-sm bg-cream border border-coffee-light text-coffee-brown hover:bg-coffee-light hover:text-white rounded-md transition-colors whitespace-nowrap"
@@ -678,6 +699,17 @@ export default function OrderHistoryPage() {
                             Edit
                           </button>
                         </>
+                      )}
+                      {isOwner && order.status === 'canceled' && (
+                        <button
+                          onClick={() => handleReopenOrder(order)}
+                          disabled={reopenOrderMutation.isPending}
+                          className="px-4 py-2 text-sm bg-warning/10 border border-warning/40 text-warning hover:bg-warning hover:text-coffee-dark rounded-md transition-colors flex items-center justify-center gap-1 disabled:opacity-50"
+                          title="Reopen Order"
+                        >
+                          <ArrowCounterClockwise size={16} weight="bold" />
+                          Reopen
+                        </button>
                       )}
                       <button
                         onClick={() => handleViewDetails(order.id)}

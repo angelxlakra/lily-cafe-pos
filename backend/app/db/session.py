@@ -144,6 +144,13 @@ _CASH_ADDED_COLUMNS = {
     },
 }
 
+_STAFF_ADDED_COLUMNS = {
+    "staff": {
+        "pay_type": "VARCHAR(10) DEFAULT 'monthly' NOT NULL",
+        "hours_per_day": "NUMERIC(4, 2) DEFAULT 8 NOT NULL",
+    },
+}
+
 
 def _ensure_columns(bind, table: str, columns: dict[str, str]) -> list[str]:
     """Add any of ``columns`` missing from ``table``. Idempotent."""
@@ -208,6 +215,15 @@ def ensure_cash_columns(bind=None) -> list[str]:
     bind = bind or engine
     added = []
     for table, columns in _CASH_ADDED_COLUMNS.items():
+        added += _ensure_columns(bind, table, columns)
+    return added
+
+
+def ensure_staff_columns(bind=None) -> list[str]:
+    """Add pay_type and hours_per_day to older staff tables. Idempotent."""
+    bind = bind or engine
+    added = []
+    for table, columns in _STAFF_ADDED_COLUMNS.items():
         added += _ensure_columns(bind, table, columns)
     return added
 
@@ -365,3 +381,4 @@ def init_db():
     ensure_purchase_edit_guard(engine)
     ensure_cash_columns(engine)
     ensure_cash_branch(engine)
+    ensure_staff_columns(engine)

@@ -65,3 +65,4 @@ from app.models.attendance_models import (  # noqa
 )
 from app.models.waste_models import WasteEntry  # noqa
 from app.models.branch_models import DailySales, DailySalesEdit, StockTransfer  # noqa
+from app.models.market_run_models import MarketRun, MarketRunLine  # noqa

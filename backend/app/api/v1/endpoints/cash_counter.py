@@ -303,30 +303,34 @@ def get_counter_for_day(
         "next_date": next_counter[0] if next_counter else None,
     }
 
-@router.post("/reopen/{counter_id}",response_model=cash_schemas.DailyCashCounter)
+@router.post("/reopen/{counter_id}", response_model=cash_schemas.DailyCashCounter)
 def reopen_cash_counter(
     counter_id: int,
-    reopen_data: cash_schemas.DailyCashCounterVerify,
+    reopen_data: Optional[cash_schemas.DailyCashCounterReopen] = None,
     db: Session = Depends(get_db),
     current_user: TokenData = Depends(get_current_user),
 ):
     """
-    Reopen a closed cash counter so the cash can be recounted.
+    Reopen a closed or verified cash counter so the cash can be recounted.
 
-    Authorized by the owner password, like verification, and likewise
-    requires a login so the action is attributable.
+    Only the owner can reopen a counter: either directly with an owner login,
+    or by entering the owner password on today's counter.
     """
     counter = db.query(DailyCashCounter).filter(DailyCashCounter.id == counter_id).first()
     if not counter:
         raise HTTPException(status_code=404, detail="Counter not found")
 
-    # Can only reopen closed counters (not verified ones)
-    if counter.status not in ['closed_pending_verification']:
-        raise HTTPException(status_code=400, detail="Can only reopen counters pending verification")
+    _require_own_day(current_user, counter.date, "reopen a cash counter")
 
-    # Verify owner password using bcrypt hash
-    if not verify_password(reopen_data.owner_password, settings.OWNER_PASSWORD_HASH):
-        raise HTTPException(status_code=401, detail="Incorrect owner password")
+    if counter.status == "open":
+        raise HTTPException(status_code=400, detail="Counter is already open")
+
+    password = reopen_data.owner_password if reopen_data else None
+    if password:
+        if not verify_password(password, settings.OWNER_PASSWORD_HASH):
+            raise HTTPException(status_code=401, detail="Incorrect owner password")
+    elif not access.is_owner(current_user):
+        access.require_owner(current_user, "reopen a closed cash counter")
 
     # Reset counter to "open" state - clear closing data
     counter.closing_balance = None

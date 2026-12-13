@@ -12,7 +12,10 @@ from sqlalchemy.sql import func
 from app.db.session import Base
 
 # What a day can be marked as. Unmarked days are simply absent rows.
-STATUSES = ("present", "half", "absent", "leave", "off")
+# double = P + P (2 paid days), one_half = P + 1/2 (1.5 paid days).
+STATUSES = ("present", "half", "absent", "leave", "off", "double", "one_half")
+ADMIN_STATUSES = ("present", "absent")
+PAY_TYPES = ("monthly", "daily", "hourly")
 
 
 def _branch():
@@ -26,7 +29,9 @@ class Staff(Base):
     name = Column(String(100), nullable=False)
     phone = Column(String(20), nullable=True)
     monthly_salary = Column(Numeric(10, 2), nullable=False)
-    overtime_rate = Column(Numeric(10, 2), nullable=False, default=0)  # ₹ per hour
+    pay_type = Column(String(10), nullable=False, default="monthly", server_default="monthly")
+    hours_per_day = Column(Numeric(4, 2), nullable=False, default=8, server_default="8")
+    overtime_rate = Column(Numeric(10, 2), nullable=False, default=0)  # 0 = use regular hourly rate
     joined_on = Column(Date, nullable=False)
     left_on = Column(Date, nullable=True)  # last working day; paid up to and including it
     branch = _branch()
@@ -53,7 +58,7 @@ class Attendance(Base):
     id = Column(Integer, primary_key=True)
     staff_id = Column(Integer, ForeignKey("staff.id"), nullable=False, index=True)
     day = Column(Date, nullable=False, index=True)
-    status = Column(String(10), nullable=False)
+    status = Column(String(20), nullable=False)
     overtime_hours = Column(Numeric(5, 2), nullable=False, default=0)
     marked_by = Column(String(100), nullable=False)
     marked_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
