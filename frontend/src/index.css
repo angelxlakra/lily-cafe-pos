@@ -12,7 +12,7 @@
 }
 
 /* Custom theme configuration for Lily Cafe */
-@theme {
+@theme static {
   /* Coffee theme colors - Light Mode */
   --color-coffee-brown: #6F4E37;
   --color-coffee-dark: #4A3728;
@@ -164,7 +164,7 @@
 }
 
 /* Dark mode: Richer backgrounds for header elements */
-.dark .bg-coffee-brown {
+.dark header.bg-coffee-brown {
   background-color: #2A2419 !important;
 }
 
@@ -198,6 +198,18 @@
 .dark header .text-cream,
 .dark .bg-coffee-dark .text-cream {
   color: #F5F0E8 !important;
+}
+
+/* Dark mode: brown fills elsewhere (selected chips, primary buttons) stay tan, so they need dark text */
+.dark .bg-coffee-brown:not(header),
+.dark .bg-coffee-brown:not(header) * {
+  color: #1C1812 !important;
+}
+
+/* Dark mode: destructive buttons keep a readable red */
+.dark .btn-destructive,
+.dark .btn-destructive:hover:not(:disabled) {
+  color: var(--color-error);
 }
 
 /* Dark mode: Fix cart drawer - make footer background dark */

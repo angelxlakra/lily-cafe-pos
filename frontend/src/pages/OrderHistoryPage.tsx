@@ -398,7 +398,7 @@ export default function OrderHistoryPage() {
                     <p className="text-sm font-medium text-neutral-text-light dark:text-neutral-text-light group-hover:text-coffee-brown dark:group-hover:text-cream transition-colors">
                       {revenueLabel}
                     </p>
-                    <p className="text-2xl font-bold font-heading text-coffee-brown dark:text-cream">
+                    <p className="text-2xl font-bold font-heading text-coffee-brown dark:text-neutral-text-dark">
                       {formatCurrency(periodTotalRevenue)}
                     </p>
                   </div>
@@ -414,7 +414,7 @@ export default function OrderHistoryPage() {
                   </div>
                   <div>
                     <p className="text-sm font-medium text-neutral-text-light dark:text-neutral-text-light">Average Order</p>
-                    <p className="text-2xl font-bold font-heading text-coffee-brown dark:text-cream">
+                    <p className="text-2xl font-bold font-heading text-coffee-brown dark:text-neutral-text-dark">
                       {formatCurrency(periodTotalOrders > 0 ? Math.round(periodTotalRevenue / periodTotalOrders) : 0)}
                     </p>
                   </div>

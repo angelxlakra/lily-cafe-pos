@@ -78,7 +78,7 @@ export default function TableGrid({
             <div className={`
               badge px-3 py-1
               ${isActive
-                ? 'bg-lily-green text-white'
+                ? 'bg-lily-green text-white dark:text-neutral-background'
                 : 'bg-neutral-border text-neutral-text-dark'
               }
             `}>
