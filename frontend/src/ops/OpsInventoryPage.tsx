@@ -1,6 +1,6 @@
 // The ops inventory page: stock as plain numbers, grouped by category, with the nightly count on the side.
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { CaretDown, X } from '@phosphor-icons/react';
@@ -25,6 +25,9 @@ const NIGHTS = 7;
 const stockText = (item: InventoryItem) =>
   isPresence(item) ? (haveIt(item.current_quantity) === 'out' ? 'Out' : 'Have it') : `${formatQty(item.current_quantity)} ${item.unit}`;
 const alertText = (item: InventoryItem) => (isPresence(item) ? '—' : `${formatQty(item.min_threshold)} ${item.unit}`);
+
+/** Each category's accent, cycling through the six chart colours; read as --cat by ops.css. */
+const catColour = (i: number) => ({ '--cat': `var(--color-chart-${(i % 6) + 1})` }) as CSSProperties;
 
 const noPrice = (item: InventoryItem) => (item.has_recipe ? 'from recipe' : '—');
 
@@ -210,6 +213,18 @@ export default function OpsInventoryPage() {
               ))}
             </div>
           </div>
+          {groups.length > 1 && (
+            <nav className="ops-cat-jump" aria-label="Jump to category">
+              {groups.map(([group, rows], i) => (
+                <button
+                  key={group} type="button" className="ops-cat-chip" style={catColour(i)}
+                  onClick={() => document.getElementById(`cat-${i}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                >
+                  {group} <span className="cat-count">{rows.length}</span>
+                </button>
+              ))}
+            </nav>
+          )}
           <div className="ops-wrap">
             <table className="ops-t ops-inv-t">
               <thead>
@@ -218,10 +233,10 @@ export default function OpsInventoryPage() {
                   <th className="n">Price</th><th className="n">MRP</th><th className="n">Value</th><th>Counted</th>
                 </tr>
               </thead>
-              {groups.map(([group, rows]) => (
-                <tbody key={group}>
+              {groups.map(([group, rows], i) => (
+                <tbody key={group} style={catColour(i)}>
                   <tr className="cat">
-                    <th colSpan={8} scope="colgroup">
+                    <th colSpan={8} scope="colgroup" id={`cat-${i}`}>
                       <span className="cat-head">
                         <span>{group}</span>
                         <span className="cat-count">{rows.length}</span>

@@ -21,7 +21,7 @@ export default function AdminLayout() {
   return (
     <div
       className={`
-        relative flex min-h-screen overflow-x-hidden bg-neutral-background
+        relative flex min-h-screen overflow-x-clip bg-neutral-background
         [--admin-side:0px] [--admin-bar:calc(4rem+env(safe-area-inset-bottom,0px))] lg:[--admin-bar:0px]
         ${isCollapsed ? "lg:[--admin-side:5rem]" : "lg:[--admin-side:15rem]"}
       `}

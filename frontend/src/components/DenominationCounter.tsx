@@ -87,7 +87,7 @@ export default function DenominationCounter({
               <div className="flex items-center justify-between mb-1.5">
                 <div className="flex items-center gap-1">
                   <CurrencyInr size={16} weight="bold" className="text-lily-ink" />
-                  <span className="text-sm font-bold text-neutral-text-dark dark:text-cream">
+                  <span className="text-sm font-bold text-neutral-text-dark">
                     {value}
                   </span>
                   {coin && <span className="text-xs text-neutral-text-muted">coin</span>}
