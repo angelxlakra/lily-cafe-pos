@@ -1,7 +1,8 @@
 """Staff, attendance marking, advances and monthly payslips.
 
-The owner manages staff, settings, advances and pay. Any login (the admin at the counter)
-marks attendance, and sees only names there: never salaries.
+The owner manages staff, settings, advances and pay, and marks or changes any day, future
+days included. The admin at the counter marks today only, P or A, and can't change a saved
+mark; they see only names, never salaries.
 """
 
 from datetime import date
@@ -102,8 +103,9 @@ class AdvancePatch(BaseModel):
     note: Optional[str] = Field(None, max_length=200)
 
 
-class RepaymentIn(BaseModel):
-    repayment: Decimal = Field(..., ge=0, max_digits=10, decimal_places=2)
+class PayslipIn(BaseModel):
+    repayment: Optional[Decimal] = Field(None, ge=0, max_digits=10, decimal_places=2)
+    overtime_pay: Optional[Decimal] = Field(None, ge=0, max_digits=10, decimal_places=2)
 
 
 class PaidIn(BaseModel):
@@ -202,10 +204,10 @@ def _payslip(db: Session, staff: Staff, y: int, m: int) -> dict:
         carry_over=s.carry_over, leaves_by_month=leaves_by_month, frozen_carry=frozen)
     repayment = row.repayment if row else Decimal(0)
     figures = payroll.compute(
-        salary=staff.monthly_salary, overtime_rate=staff.overtime_rate, joined_on=staff.joined_on, left_on=staff.left_on,
+        salary=staff.monthly_salary, joined_on=staff.joined_on, left_on=staff.left_on,
         year=y, month=m, marks=marks, weekly_offs=_offs(s), weekly_off_paid=s.weekly_off_paid,
         leaves_per_month=s.paid_leaves_per_month, carry_in=carry, carry_over=s.carry_over,
-        repayment=repayment, pay_type=staff.pay_type or "monthly",
+        repayment=repayment, overtime_pay=row.overtime_pay if row else Decimal(0), pay_type=staff.pay_type or "monthly",
         hours_per_day=Decimal(staff.hours_per_day or 8))
     before = _outstanding_before(db, staff, y, m)
     figures["advance_before"] = payroll._s(before)
@@ -273,8 +275,9 @@ def get_day(day: date, db: Session = Depends(get_db), _: TokenData = Depends(get
 
 @router.put("/attendance")
 def mark_day(data: MarkDayIn, db: Session = Depends(get_db), user: TokenData = Depends(get_current_user)):
-    if data.day > access.business_today():
-        raise HTTPException(400, "Can't mark a day that hasn't happened yet.")
+    owner = access.is_owner(user)
+    if not owner and data.day != access.business_today():
+        raise HTTPException(403, "Only the owner can mark a day other than today.")
     for r in data.rows:
         staff = _get_staff(db, r.staff_id)
         if r.status is not None and r.status not in STATUSES:
@@ -289,11 +292,13 @@ def mark_day(data: MarkDayIn, db: Session = Depends(get_db), user: TokenData = D
         same = (row.status, row.overtime_hours) == (r.status, r.overtime_hours) if row else r.status is None
         if same:
             continue
-        if not access.is_owner(user):
-            if r.status is not None and r.status not in ADMIN_STATUSES:
+        if not owner:
+            if row is not None:
+                raise HTTPException(403, f"{staff.name} is already marked. Only the owner can change it.")
+            if r.status not in ADMIN_STATUSES:
                 raise HTTPException(403, "Only the owner can mark this attendance status.")
             if r.overtime_hours:
-                raise HTTPException(403, "Only the owner can enter overtime hours.")
+                raise HTTPException(403, "Only the owner can mark overtime.")
         if _locked(db, staff.id, data.day):
             raise HTTPException(409, f"{staff.name}'s pay for this month is marked paid. Unmark it to change the days.")
         if r.status is None:
@@ -343,7 +348,7 @@ def get_staff_month(
             advance_total += Decimal(a.amount)
 
     totals = {k: 0 for k in ("present", "absent", "double", "one_half", "half", "leave", "off")}
-    ot_total = Decimal(0)
+    ot_days = 0
     day_rows = []
     for d in days:
         mark = marks.get(d)
@@ -351,8 +356,9 @@ def get_staff_month(
         ot = Decimal(mark.overtime_hours) if mark else Decimal(0)
         if status in totals:
             totals[status] += 1
-        ot_total += ot
-        editable = (not locked) and d <= today and _works_on(staff, d)
+        ot_days += ot > 0
+        # The admin marks today only, and only if it isn't marked yet.
+        editable = (not locked) and _works_on(staff, d) and (is_owner or (d == today and mark is None))
         day_rows.append({
             "day": d.isoformat(),
             "weekday": d.weekday(),
@@ -376,7 +382,7 @@ def get_staff_month(
         "paid_on": slip.paid_on.isoformat() if slip and slip.paid_on else None,
         "totals": {
             **totals,
-            "overtime_hours": payroll._s(ot_total),
+            "overtime_days": ot_days,
             "advance_total": payroll._s(advance_total) if is_owner else "0",
         },
         "days": day_rows,
@@ -412,16 +418,22 @@ def _open_slip(db: Session, staff: Staff, y: int, m: int) -> Payslip:
 
 
 @router.put("/{staff_id}/payslip")
-def set_repayment(staff_id: int, data: RepaymentIn, month: str = MonthParam,
-                  db: Session = Depends(get_db), _: TokenData = Depends(get_current_owner)):
+def set_payslip(staff_id: int, data: PayslipIn, month: str = MonthParam,
+                db: Session = Depends(get_db), _: TokenData = Depends(get_current_owner)):
+    """The owner's two figures on a payslip: advance repaid and overtime pay. Either may be left out."""
     staff = _get_staff(db, staff_id)
     y, m = _ym(month)
     if _locked(db, staff.id, date(y, m, 1)):
-        raise HTTPException(409, "This month is marked paid. Unmark it to change the repayment.")
-    owed = _outstanding_before(db, staff, y, m)
-    if data.repayment > owed:
-        raise HTTPException(400, f"Only ₹{payroll._s(owed)} of advances is outstanding.")
-    _open_slip(db, staff, y, m).repayment = data.repayment
+        raise HTTPException(409, "This month is marked paid. Unmark it to change the payslip.")
+    if data.repayment is not None:
+        owed = _outstanding_before(db, staff, y, m)
+        if data.repayment > owed:
+            raise HTTPException(400, f"Only ₹{payroll._s(owed)} of advances is outstanding.")
+    row = _open_slip(db, staff, y, m)
+    if data.repayment is not None:
+        row.repayment = data.repayment
+    if data.overtime_pay is not None:
+        row.overtime_pay = data.overtime_pay
     db.commit()
     return _payslip(db, staff, y, m)
 

@@ -31,7 +31,7 @@ class Staff(Base):
     monthly_salary = Column(Numeric(10, 2), nullable=False)
     pay_type = Column(String(10), nullable=False, default="monthly", server_default="monthly")
     hours_per_day = Column(Numeric(4, 2), nullable=False, default=8, server_default="8")
-    overtime_rate = Column(Numeric(10, 2), nullable=False, default=0)  # 0 = use regular hourly rate
+    overtime_rate = Column(Numeric(10, 2), nullable=False, default=0)  # unused: OT is paid as the owner types it on the payslip
     joined_on = Column(Date, nullable=False)
     left_on = Column(Date, nullable=True)  # last working day; paid up to and including it
     branch = _branch()
@@ -59,7 +59,7 @@ class Attendance(Base):
     staff_id = Column(Integer, ForeignKey("staff.id"), nullable=False, index=True)
     day = Column(Date, nullable=False, index=True)
     status = Column(String(20), nullable=False)
-    overtime_hours = Column(Numeric(5, 2), nullable=False, default=0)
+    overtime_hours = Column(Numeric(5, 2), nullable=False, default=0)  # over 0 = an OT day (the app sends 1)
     marked_by = Column(String(100), nullable=False)
     marked_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
     branch = _branch()
@@ -88,6 +88,7 @@ class Payslip(Base):
     year = Column(Integer, nullable=False)
     month = Column(Integer, nullable=False)
     repayment = Column(Numeric(10, 2), nullable=False, default=0)
+    overtime_pay = Column(Numeric(10, 2), nullable=False, default=0, server_default="0")  # typed by the owner
     paid_on = Column(Date, nullable=True)
     paid_by = Column(String(100), nullable=True)
     figures = Column(JSON, nullable=True)

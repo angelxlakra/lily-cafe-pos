@@ -27,32 +27,32 @@ export const DAILY = 'daily';
 const GROUPS: NavGroup[] = [
   {
     id: DAILY, label: 'Every day', pages: [
+      { to: '/admin/order-history', label: 'Order history', icon: 'history', branch: 'lily' },
       { to: '/admin/active-orders', label: 'Active orders', bar: 'Orders', icon: 'orders', branch: 'lily' },
       { to: '/admin/ops/sales', label: 'Daily sales', bar: 'Sales', icon: 'sales', branch: 'mk' },
       { to: '/admin/cash-counter', label: 'Cash counter', bar: 'Cash', icon: 'cash' },
       { to: '/admin/ops/attendance', label: 'Attendance', bar: 'Attendance', icon: 'attendance' },
       { to: '/admin/ops/run', label: 'Morning run', icon: 'run' },
       { to: '/admin/ops/sheet', label: 'Daily sheet', icon: 'sheet' },
-      { to: '/admin/ops/count', label: 'Count', bar: 'Count', icon: 'count' },
+      { to: '/admin/ops/count', label: 'Inventory count', bar: 'Count', icon: 'count' },
     ],
   },
   {
     id: 'stock', label: 'Stock', icon: 'stock', pages: [
       { to: '/admin/ops/inventory', label: 'Inventory' },
-      { to: '/admin/ops/order', label: 'Vendor orders', branch: 'lily' }, // Mary's buys nothing itself
+      { to: '/admin/ops/order', label: 'Vendor orders', ownerOnly: true, branch: 'lily' }, // Mary's buys nothing itself
       { to: '/admin/ops/transfers', label: 'Transfers' },
       { to: '/admin/ops/log', label: 'Stock log' },
       { to: '/admin/ops/waste', label: 'Waste log' },
     ],
   },
   {
-    id: 'orders', label: 'Orders', icon: 'history', pages: [
-      { to: '/admin/order-history', label: 'Order history', branch: 'lily' },
+    id: 'tables', label: 'Tables', icon: 'orders', pages: [ // one page: the sidebar shows it as a plain link
       { to: '/tables', label: 'Tables', branch: 'lily' },
     ],
   },
   {
-    id: 'staff', label: 'Staff and pay', icon: 'staff', pages: [
+    id: 'staff', label: 'Staff management', icon: 'staff', pages: [
       { to: '/admin/ops/staff', label: 'Staff list', ownerOnly: true },
       { to: '/admin/ops/pay', label: 'Pay', ownerOnly: true },
     ],
