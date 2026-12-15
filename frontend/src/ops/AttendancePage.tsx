@@ -1,6 +1,7 @@
 /**
- * Daily attendance: one row per staff member for a day, one status each, plus overtime hours.
- * Phone-first. Nothing saves until Save. Any login can mark; pay lives on the owner's Pay page.
+ * Daily attendance: one row per staff member for a day, one status each, plus an OT-day toggle.
+ * Phone-first. Nothing saves until Save. The admin marks today only, P or A, once; the owner
+ * marks or changes any day, ahead included. Pay lives on the owner's Pay page.
  */
 
 import { useEffect, useMemo, useState } from 'react';
@@ -103,15 +104,17 @@ export default function AttendancePage() {
       <h1>Attendance</h1>
       <p className="muted">{dayLabel(day)}{query.data?.weekly_off && ' · weekly off'}</p>
 
-      <div className="ops-filters ops-day">
-        <button type="button" className="btn ghost" aria-label="Previous day" onClick={() => go(shiftDay(day, -1))}>‹</button>
-        <label>
-          <span className="sr-only">Day</span>
-          <input type="date" value={day} max={today} onChange={e => e.target.value && go(e.target.value)} />
-        </label>
-        <button type="button" className="btn ghost" aria-label="Next day" disabled={day >= today} onClick={() => go(shiftDay(day, 1))}>›</button>
-        {day !== today && <button type="button" className="btn ghost" onClick={() => go(today)}>Today</button>}
-      </div>
+      {isOwner && (
+        <div className="ops-filters ops-day">
+          <button type="button" className="btn ghost" aria-label="Previous day" onClick={() => go(shiftDay(day, -1))}>‹</button>
+          <label>
+            <span className="sr-only">Day</span>
+            <input type="date" value={day} onChange={e => e.target.value && go(e.target.value)} />
+          </label>
+          <button type="button" className="btn ghost" aria-label="Next day" onClick={() => go(shiftDay(day, 1))}>›</button>
+          {day !== today && <button type="button" className="btn ghost" onClick={() => go(today)}>Today</button>}
+        </div>
+      )}
 
       {query.isLoading ? (
         <p className="muted"><LoadingSpinner /> Loading…</p>
@@ -124,7 +127,8 @@ export default function AttendancePage() {
           <ul className="att-list">
             {rows.map(r => {
               const d = draft[r.staff_id] ?? { status: r.status, overtime_hours: '0' };
-              const adminLockedMark = !isOwner && r.status !== null && !ADMIN_STATUSES.includes(r.status);
+              // Once saved, only the owner changes a mark.
+              const adminLockedMark = !isOwner && r.status !== null;
               return (
                 <li key={r.staff_id} className="att-row">
                   <div className="att-name">
@@ -132,7 +136,7 @@ export default function AttendancePage() {
                       <b>{r.name}</b> <span className="muted" style={{ fontSize: 12 }}>Month ›</span>
                     </Link>
                     {r.locked && <span className="pill ok">Paid · locked</span>}
-                    {adminLockedMark && <span className="pill">{STATUS_SHORT[r.status!]} (owner)</span>}
+                    {adminLockedMark && !ADMIN_STATUSES.includes(r.status!) && <span className="pill">{STATUS_SHORT[r.status!]} (owner)</span>}
                     {!r.locked && !d.status && (
                       <span className="pill">{query.data?.weekly_off ? 'Weekly off unless marked' : 'Not marked'}</span>
                     )}
@@ -147,15 +151,11 @@ export default function AttendancePage() {
                     ))}
                   </div>
                   {isOwner && (
-                    <label className="att-ot">
-                      <span>OT hrs</span>
-                      <input
-                        type="number" inputMode="decimal" min="0" max="24" step="0.25"
-                        value={d.overtime_hours === '0' ? '' : d.overtime_hours} placeholder="0"
-                        disabled={r.locked || !d.status}
-                        onChange={e => set(r.staff_id, { overtime_hours: e.target.value })}
-                      />
-                    </label>
+                    <button
+                      type="button" className="att-ot" aria-pressed={Number(d.overtime_hours) > 0}
+                      disabled={r.locked || !d.status} title={d.status ? 'Overtime day' : 'Mark the day first'}
+                      onClick={() => set(r.staff_id, { overtime_hours: Number(d.overtime_hours) > 0 ? '0' : '1' })}
+                    >OT</button>
                   )}
                 </li>
               );

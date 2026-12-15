@@ -152,6 +152,7 @@ _STAFF_ADDED_COLUMNS = {
         "pay_type": "VARCHAR(10) DEFAULT 'monthly' NOT NULL",
         "hours_per_day": "NUMERIC(4, 2) DEFAULT 8 NOT NULL",
     },
+    "payslips": {"overtime_pay": "NUMERIC(10, 2) DEFAULT 0 NOT NULL"},
 }
 
 

@@ -207,7 +207,7 @@
 }
 .ops .cell-in.num { text-align: right; font-variant-numeric: tabular-nums; }
 .ops .amount { display: inline-flex; gap: 4px; }
-.ops .amount input { width: 72px; text-align: right; }
+.ops .amount input { width: 96px; text-align: right; }
 .ops .err { color: var(--ops-bad); font-size: 13px; display: block; white-space: normal; }
 
 /* Buttons and pills */
@@ -733,8 +733,14 @@
 .att-mark.on { background: var(--c); border-color: var(--c); color: #fff; }
 .att-mark:disabled { cursor: default; }
 .att-mark:disabled:not(.on) { opacity: 0.55; }
-.att-ot { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ops-muted); }
-.att-ot input { width: 80px; text-align: right; min-height: 44px; color: var(--ops-fg); }
+/* OT day toggle: a pill, filled purple when on. */
+.att-ot {
+  min-height: 44px; min-width: 56px; padding: 0 12px; border-radius: 999px; cursor: pointer;
+  border: 1.5px solid #6d28d9; background: none; color: #6d28d9; font: inherit; font-size: 14px; font-weight: 700;
+}
+.dark .att-ot { color: #c4b5fd; border-color: #a78bfa; }
+.att-ot[aria-pressed="true"] { background: #6d28d9; border-color: #6d28d9; color: #fff; }
+.att-ot:disabled { opacity: 0.4; cursor: default; }
 .att-save {
   position: fixed; left: var(--admin-side, 0px); right: 0; bottom: var(--admin-bar, 0px); z-index: 20; display: flex; align-items: center; justify-content: flex-end;
   gap: 12px; padding: 10px 16px; background: var(--ops-bar); border-top: 1px solid var(--ops-rule);
@@ -944,6 +950,13 @@
 .lb-adv-list { display: flex; flex-wrap: wrap; gap: 6px; }
 .lb-sheet-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 
+/* Wide screens: the owner marks every status and OT in the row, no ⋮ menu. */
+.lb-inline { display: none; align-items: center; gap: 12px; }
+@media (min-width: 1024px) {
+  .lb-page.is-owner { max-width: 860px; }
+  .lb-inline { display: flex; }
+  .lb-compact { display: none; }
+}
 @media (max-width: 640px) {
   .lb-table th, .lb-table td { padding: 5px 8px; }
   .lb-col-date { width: 50px; }

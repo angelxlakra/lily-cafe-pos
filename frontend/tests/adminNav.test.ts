@@ -10,10 +10,10 @@ const bar = (isOwner: boolean, branch: 'lily' | 'mk') =>
 
 test('the owner on Lily sees everything but Daily sales', () => {
   assert.deepEqual(labels(true, 'lily'), [
-    'Every day: Active orders, Cash counter, Attendance, Morning run, Daily sheet, Count',
+    'Every day: Order history, Active orders, Cash counter, Attendance, Morning run, Daily sheet, Inventory count',
     'Stock: Inventory, Vendor orders, Transfers, Stock log, Waste log',
-    'Orders: Order history, Tables',
-    'Staff and pay: Staff list, Pay',
+    'Tables: Tables',
+    'Staff management: Staff list, Pay',
     'Menu and recipes: Menu, Recipes',
     'Reports and setup: Analytics, Vendors, Items and categories, Cafe settings',
   ]);
@@ -21,23 +21,23 @@ test('the owner on Lily sees everything but Daily sales', () => {
 
 test("the owner on Mary's sees no orders, menu, analytics, cafe settings or vendors", () => {
   assert.deepEqual(labels(true, 'mk'), [
-    'Every day: Daily sales, Cash counter, Attendance, Morning run, Daily sheet, Count',
+    'Every day: Daily sales, Cash counter, Attendance, Morning run, Daily sheet, Inventory count',
     'Stock: Inventory, Transfers, Stock log, Waste log',
-    'Staff and pay: Staff list, Pay',
+    'Staff management: Staff list, Pay',
     'Menu and recipes: Recipes',
     'Reports and setup: Items and categories',
   ]);
 });
 
-test('admins see no owner pages', () => {
+test('admins see no owner pages, Vendor orders included', () => {
   assert.deepEqual(labels(false, 'lily'), [
-    'Every day: Active orders, Cash counter, Attendance, Morning run, Daily sheet, Count',
-    'Stock: Inventory, Vendor orders, Transfers, Stock log, Waste log',
-    'Orders: Order history, Tables',
+    'Every day: Order history, Active orders, Cash counter, Attendance, Morning run, Daily sheet, Inventory count',
+    'Stock: Inventory, Transfers, Stock log, Waste log',
+    'Tables: Tables',
     'Menu and recipes: Menu',
   ]);
   assert.deepEqual(labels(false, 'mk'), [
-    'Every day: Daily sales, Cash counter, Attendance, Morning run, Daily sheet, Count',
+    'Every day: Daily sales, Cash counter, Attendance, Morning run, Daily sheet, Inventory count',
     'Stock: Inventory, Transfers, Stock log, Waste log',
   ]);
 });

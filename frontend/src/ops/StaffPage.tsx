@@ -112,7 +112,7 @@ function StaffForm({ staff, onDone }: { staff: Staff | null; onDone: () => void 
       <label>
         Hours per day
         <input required type="number" inputMode="decimal" min="1" max="24" step="0.5" value={form.hours_per_day} onChange={e => set({ hours_per_day: e.target.value })} />
-        <span className="muted">Overtime is paid at the same regular hourly rate.</span>
+        <span className="muted">Overtime: mark OT days on attendance, then add the amount on the Pay page.</span>
       </label>
       <label>Joined on<input required type="date" value={form.joined_on} onChange={e => set({ joined_on: e.target.value })} /></label>
       {staff && (

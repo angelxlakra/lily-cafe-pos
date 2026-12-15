@@ -5,9 +5,7 @@ import { BrowserRouter, Routes, Route, Navigate, useSearchParams } from 'react-r
 import { Toaster } from 'sonner'
 import { ThemeProvider } from './contexts/ThemeContext.tsx'
 import { SidebarProvider } from './context/SidebarContext.tsx'
-import App from './App.tsx'
 import AdminLayout from './components/AdminLayout.tsx'
-import ApiTestPage from './pages/ApiTestPage.tsx'
 import TablesPage from './pages/TablesPage.tsx'
 import OrderPage from './pages/OrderPage.tsx'
 import ActiveOrdersPage from './pages/ActiveOrdersPage.tsx'
@@ -172,7 +170,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
                 <Route path="inventory" element={<OpsInventoryPage />} />
                 <Route path="run" element={<MorningRunPage />} />
                 <Route path="sheet" element={<DailySheetPage />} />
-                <Route path="order" element={<ProtectedRoute lilyOnly><OpsOrderPage /></ProtectedRoute>} />
+                <Route path="order" element={<ProtectedRoute requiredRole="owner" lilyOnly><OpsOrderPage /></ProtectedRoute>} />
                 <Route path="log" element={<StockLogPage />} />
                 <Route path="setup" element={<ProtectedRoute requiredRole="owner"><SetupPage /></ProtectedRoute>} />
                 <Route path="recipes" element={<ProtectedRoute requiredRole="owner"><RecipesListPage /></ProtectedRoute>} />
@@ -218,8 +216,6 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
             />
 
             {/* Dev/Testing Routes */}
-            <Route path="/test" element={<App />} />
-            <Route path="/api-test" element={<ApiTestPage />} />
           </Routes>
         </BrowserRouter>
       </ThemeProvider>

@@ -7,8 +7,8 @@ const TAB_PATHS: Record<string, string> = {
   transactions: '/admin/ops/log',
 };
 
-// Setup is owner-only, so a manager's old Items or Categories link lands on Inventory instead.
+// Setup and Vendor orders are owner-only, so a manager's old link to them lands on Inventory instead.
 export function legacyInventoryPath(tab: string | null, isOwner = true): string {
   const path = tab && Object.prototype.hasOwnProperty.call(TAB_PATHS, tab) && TAB_PATHS[tab];
-  return path && (isOwner || path !== '/admin/ops/setup') ? path : '/admin/ops/inventory';
+  return path && (isOwner || !['/admin/ops/setup', '/admin/ops/order'].includes(path)) ? path : '/admin/ops/inventory';
 }

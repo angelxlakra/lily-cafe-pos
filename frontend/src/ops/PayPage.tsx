@@ -8,7 +8,7 @@ import { describeApiError } from '../utils/apiError';
 import { rupees } from '../utils/costing';
 import { localDate } from '../utils/formatDateTime';
 import {
-  useAddAdvance, useAdvances, useDeleteAdvance, useMarkPaid, usePay, useSetRepayment, type Payslip,
+  useAddAdvance, useAdvances, useDeleteAdvance, useMarkPaid, usePay, useSetPayslip, type Payslip,
 } from './attendanceApi';
 
 const n = (v: string | number) => Number(v);
@@ -17,6 +17,10 @@ const days = (v: string | number) => {
   return Number.isInteger(x) ? String(x) : `${Math.floor(x) || ''}${x % 1 === 0.5 ? '½' : (x % 1).toFixed(2).slice(1)}`;
 };
 const monthLabel = (m: string) => new Date(`${m}-01T00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+/** "3 OT days", or the hours on a payslip frozen before OT became days. */
+const otWords = (s: Payslip) =>
+  s.overtime_days === undefined ? `${days(s.overtime_hours ?? 0)} h`
+    : s.overtime_days ? `${s.overtime_days} OT ${s.overtime_days === 1 ? 'day' : 'days'}` : 'No OT days';
 const shortDate = (d: string) => new Date(`${d}T00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
 export default function PayPage() {
@@ -53,7 +57,7 @@ export default function PayPage() {
                     <td>{s.paid_on ? <span className="pill ok">Paid {shortDate(s.paid_on)}</span> : <span className="pill warn">Due</span>}</td>
                     <td className="n">{days(s.paid_days)} / {s.days_in_month}</td>
                     <td className="n">{rupees(s.gross)}</td>
-                    <td className="n">{rupees(s.overtime)}</td>
+                    <td className="n">{n(s.overtime) ? rupees(s.overtime) : '—'}{s.overtime_days ? <span className="muted"> · {otWords(s)}</span> : null}</td>
                     <td className="n">{n(s.repayment) ? `− ${rupees(s.repayment)}` : '—'}</td>
                   </tr>
                 ))}
@@ -70,15 +74,22 @@ export default function PayPage() {
 function PayslipCard({ slip }: { slip: Payslip }) {
   const c = slip.counts;
   const paid = !!slip.paid_on;
-  const setRepayment = useSetRepayment();
+  const setRepayment = useSetPayslip();
+  const setOt = useSetPayslip();
   const markPaid = useMarkPaid();
   const [repayment, setRep] = useState(String(n(slip.repayment)));
   const [paidOn, setPaidOn] = useState(localDate());
+  // The owner types the pay they'll hand over; what's above the attendance pay is the OT.
+  const base = slip.net - n(slip.overtime);
+  const [net, setNet] = useState(String(slip.net));
   useEffect(() => setRep(String(n(slip.repayment))), [slip.repayment]);
+  useEffect(() => setNet(String(slip.net)), [slip.net]);
   const args = { id: slip.staff_id, month: slip.month };
   const repDirty = n(repayment || 0) !== n(slip.repayment);
-  useUnsavedChanges(repDirty);
-  const err = setRepayment.error ?? markPaid.error;
+  const typedOt = n(net || 0) - base;
+  const netDirty = net !== '' && n(net) !== slip.net;
+  useUnsavedChanges(repDirty || netDirty);
+  const err = setRepayment.error ?? setOt.error ?? markPaid.error;
 
   const parts = [
     n(c.present) && `${days(c.present)} P`,
@@ -139,7 +150,11 @@ function PayslipCard({ slip }: { slip: Payslip }) {
             </td>
             <td className="n">{rupees(slip.gross)}</td>
           </tr>
-          <tr><td>Overtime</td><td>{days(slip.overtime_hours)} h × {rupees(slip.overtime_rate)}</td><td className="n">+ {rupees(slip.overtime)}</td></tr>
+          <tr>
+            <td>Overtime</td>
+            <td>{otWords(slip)}{!paid && !!slip.overtime_days && ': type the pay below and the extra shows here'}</td>
+            <td className="n">+ {rupees(netDirty && typedOt >= 0 ? typedOt : slip.overtime)}</td>
+          </tr>
           <tr>
             <td>Advance repaid</td>
             <td>
@@ -159,7 +174,31 @@ function PayslipCard({ slip }: { slip: Payslip }) {
             </td>
             <td className="n">− {rupees(slip.repayment)}</td>
           </tr>
-          <tr className="tot"><td>Net pay</td><td>rounded to the rupee</td><td className="n">{rupees(slip.net)}</td></tr>
+          <tr className="tot">
+            <td>Net pay</td>
+            <td>
+              {paid ? 'rounded to the rupee' : (
+                <>
+                  <span className="amount">
+                    ₹<input
+                      aria-label="Net pay" type="number" inputMode="numeric" min={base} step="1"
+                      value={net} onChange={e => { setOt.reset(); setNet(e.target.value); }}
+                    />
+                    {netDirty && typedOt >= 0 && (
+                      <button type="button" className="btn ghost" disabled={setOt.isPending}
+                        onClick={() => setOt.mutate({ ...args, overtime_pay: String(typedOt) })}>Apply</button>
+                    )}
+                  </span>
+                  <span className="src">
+                    {netDirty && typedOt < 0
+                      ? <span className="err">Can't be below {rupees(base)}, the pay for the days worked.</span>
+                      : <>{rupees(base)} for the days{(netDirty ? typedOt : n(slip.overtime)) > 0 && ` + ${rupees(netDirty ? typedOt : slip.overtime)} OT`}</>}
+                  </span>
+                </>
+              )}
+            </td>
+            <td className="n">{rupees(netDirty && typedOt >= 0 ? n(net) : slip.net)}</td>
+          </tr>
         </tbody>
       </table>
 
@@ -176,10 +215,10 @@ function PayslipCard({ slip }: { slip: Payslip }) {
               <span className="sr-only">Paid on</span>
               <input type="date" value={paidOn} onChange={e => setPaidOn(e.target.value)} />
             </label>
-            <button type="button" className="btn" disabled={markPaid.isPending || repDirty || !paidOn} onClick={() => markPaid.mutate({ ...args, paid_on: paidOn })}>
+            <button type="button" className="btn" disabled={markPaid.isPending || repDirty || netDirty || !paidOn} onClick={() => markPaid.mutate({ ...args, paid_on: paidOn })}>
               Mark {rupees(slip.net)} paid
             </button>
-            {repDirty && <span className="muted">Apply the repayment first.</span>}
+            {(repDirty || netDirty) && <span className="muted">Apply {repDirty ? 'the repayment' : 'the pay'} first.</span>}
           </>
         )}
       </div>

@@ -52,6 +52,7 @@ Kept here as well as in the spine, because decisions are worth having in git his
 | 2026-12-07 | Mary's Kitchen is a second branch in the same app; the login decides the branch, the owner switches. All purchases happen at Lily; Mary's gets stock by transfer, confirmed on receipt. |
 | 2026-12-13 | One admin menu, daily jobs first. The stock and staff pages keep their look but lose their own menu; reverses the "no POS sidebar" part of 2026-11-02. |
 | 2026-12-13 | Mary's Kitchen does not show Vendor orders or Vendors, since it buys nothing itself. Amends 2026-12-07, which listed vendors for it. |
+| 2026-12-15 | Vendor orders is owner-only. The admin's count still lists what's low but no longer leads to Vendor orders. |
 
 ## Ops redesign (2026-11-02)
 
@@ -214,7 +215,7 @@ The owners used to check stock in the app, copy an old WhatsApp message, trim it
 then build the morning run separately. Now Vendor orders is the one place tomorrow is prepared.
 
 - **Count.** A row says "Low" as soon as the number typed is under the alert level. The saved screen
-  lists what's low by vendor and leads to Vendor orders.
+  lists what's low by vendor and, for the owner, leads to Vendor orders.
 - **Vendor orders.** Per vendor: everyday items and low items, ticked, then the rest of what they
   sell behind "Show all". Ticks and amounts write the message. Edits are kept on the phone for that
   day, so a trip to WhatsApp doesn't lose them.

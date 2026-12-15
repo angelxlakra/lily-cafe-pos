@@ -2,7 +2,7 @@
 
 Day rate = monthly salary ÷ days in that month, never rounded. Present = 1 day, half day = ½,
 absent = 0, leave paid while the allowance (this month's plus any carried over) lasts, weekly off
-paid or not per the settings. Overtime = hours × the staff member's ₹/hour. Only the net is
+paid or not per the settings. Overtime days are counted; the owner types what they pay. Only the net is
 rounded, to the rupee, half up. Days before joining or after the last working day don't count.
 """
 
@@ -27,18 +27,18 @@ def month_days(year: int, month: int) -> list[date]:
 def compute(
     *,
     salary: Decimal,
-    overtime_rate: Decimal,
     joined_on: date,
     left_on: date | None = None,
     year: int,
     month: int,
-    marks: dict,  # date → (status, overtime hours)
+    marks: dict,  # date → (status, overtime hours; over 0 = an OT day)
     weekly_offs: set,  # Python weekdays, Monday = 0
     weekly_off_paid: bool,
     leaves_per_month: Decimal,
     carry_in: Decimal,
     carry_over: bool,
     repayment: Decimal,
+    overtime_pay: Decimal = ZERO,
     pay_type: str = "monthly",
     hours_per_day: Decimal = Decimal(8),
 ) -> dict:
@@ -53,7 +53,6 @@ def compute(
     else:
         day_rate = Decimal(salary) / len(days)
         hourly_rate = day_rate / shift_hours
-    eff_ot_rate = Decimal(overtime_rate) if Decimal(overtime_rate) > ZERO else hourly_rate
 
     allowance = Decimal(leaves_per_month) + carry_in
     left = allowance
@@ -61,14 +60,14 @@ def compute(
         "present", "double", "one_half", "half", "absent", "leave_paid", "leave_unpaid", "off_paid", "off_unpaid", "unmarked"
     )}
     paid_days = ZERO
-    ot_hours = ZERO
+    ot_days = 0
     leave_used = ZERO
 
     for d in days:
         if d < joined_on or (left_on and d > left_on):
             continue
         status, hours = marks.get(d, (None, ZERO))
-        ot_hours += Decimal(hours or 0)
+        ot_days += Decimal(hours or 0) > ZERO
         if status is None and d.weekday() in weekly_offs:
             status = "off"  # the declared weekly off needs no mark
         if status == "present":
@@ -102,7 +101,7 @@ def compute(
             counts["unmarked"] += 1
 
     gross = day_rate * paid_days
-    overtime = ot_hours * eff_ot_rate
+    overtime = Decimal(overtime_pay)
     net = (gross + overtime - Decimal(repayment)).quantize(Decimal(1), ROUND_HALF_UP)
     return {
         "days_in_month": len(days),
@@ -117,9 +116,8 @@ def compute(
         "leave_used": _s(leave_used),
         "leave_carry_out": _s(max(left, ZERO) if carry_over else ZERO),
         "gross": _s(gross.quantize(PAISE, ROUND_HALF_UP)),
-        "overtime_hours": _s(ot_hours),
-        "overtime_rate": _s(eff_ot_rate.quantize(PAISE, ROUND_HALF_UP)),
-        "overtime": _s(overtime.quantize(PAISE, ROUND_HALF_UP)),
+        "overtime_days": ot_days,
+        "overtime": _s(overtime),
         "repayment": _s(Decimal(repayment)),
         "net": int(net),
     }

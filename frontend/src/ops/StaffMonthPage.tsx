@@ -1,9 +1,10 @@
 /**
  * Per-staff whole-month attendance & advances sheet (LaborBook style).
  *
- * Every day of the selected month is listed in one scrollable sheet and can be
- * updated directly with a single tap (P / A) or via the more menu (⋮) for
- * P + P, P + 1/2, 1/2, PL, Off, and Overtime hours (owner only).
+ * Every day of the selected month is listed in one scrollable sheet. On a phone a day is a
+ * single tap (P / A) or the more menu (⋮) for P + P, P + 1/2, 1/2, PL, Off and the OT day;
+ * on a wide screen the owner gets every status and OT in the row itself. The admin marks
+ * today only, once.
  */
 
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
@@ -44,7 +45,7 @@ export default function StaffMonthPage() {
   // Which day's attendance menu (⋮) is open (owner only)
   const [menuDay, setMenuDay] = useState<StaffMonthDay | null>(null);
   const [menuStatus, setMenuStatus] = useState<Status | null>(null);
-  const [menuOt, setMenuOt] = useState('0');
+  const [menuOt, setMenuOt] = useState(false);
 
   // Which day's advance modal is open (owner only)
   const [advDay, setAdvDay] = useState<StaffMonthDay | null>(null);
@@ -53,7 +54,7 @@ export default function StaffMonthPage() {
   const [advNote, setAdvNote] = useState('');
 
   useUnsavedChanges(
-    (!!menuDay && (menuStatus !== menuDay.status || Number(menuOt) !== Number(menuDay.overtime_hours)))
+    (!!menuDay && (menuStatus !== menuDay.status || menuOt !== Number(menuDay.overtime_hours) > 0))
     || (!!advDay && (Number(advAmount) !== Number(editingAdv?.amount ?? 0) || advNote !== (editingAdv?.note ?? ''))));
 
   const data = query.data;
@@ -64,24 +65,24 @@ export default function StaffMonthPage() {
     setSearchParams({ month: next }, { replace: true });
   };
 
-  const quickMark = (row: StaffMonthDay, next: Status | null) => {
+  const quickMark = (row: StaffMonthDay, next: Status | null, ot = Number(row.overtime_hours) > 0) => {
     if (!row.editable || saveDay.isPending) return;
     saveDay.mutate({
       day: row.day,
-      rows: [{ staff_id: id, status: next, overtime_hours: next ? row.overtime_hours || '0' : '0' }],
+      rows: [{ staff_id: id, status: next, overtime_hours: next && ot ? '1' : '0' }],
     });
   };
 
   const openMenu = (row: StaffMonthDay) => {
     setMenuDay(row);
     setMenuStatus(row.status);
-    setMenuOt(Number(row.overtime_hours) ? row.overtime_hours : '');
+    setMenuOt(Number(row.overtime_hours) > 0);
   };
 
   const saveMenu = (statusOverride?: Status | null) => {
     if (!menuDay) return;
     const status = statusOverride !== undefined ? statusOverride : menuStatus;
-    const ot = status ? (menuOt.trim() || '0') : '0';
+    const ot = status && menuOt ? '1' : '0';
     saveDay.mutate(
       { day: menuDay.day, rows: [{ staff_id: id, status, overtime_hours: ot }] },
       { onSuccess: () => setMenuDay(null) },
@@ -120,7 +121,7 @@ export default function StaffMonthPage() {
       `Present: ${presentTotal}${t.double ? ` (incl. ${t.double} P+P)` : ''}${t.one_half ? ` (incl. ${t.one_half} P+1/2)` : ''}${t.half ? ` (incl. ${t.half} 1/2)` : ''}`,
       `Absent: ${t.absent}`,
       ...(t.leave ? [`Paid Leave: ${t.leave}`] : []),
-      ...(Number(t.overtime_hours) ? [`Overtime: ${t.overtime_hours} hrs`] : []),
+      ...(t.overtime_days ? [`OT days: ${t.overtime_days}`] : []),
       ...(Number(t.advance_total) ? [`Total Advance: ₹${Number(t.advance_total).toLocaleString('en-IN')}`] : []),
     ];
     const digits = (data.phone || '').replace(/\D/g, '');
@@ -132,7 +133,7 @@ export default function StaffMonthPage() {
   const err = saveDay.error ?? addAdv.error ?? editAdv.error ?? delAdv.error;
 
   return (
-    <div className="lb-page">
+    <div className={`lb-page${isOwner ? ' is-owner' : ''}`}>
       {/* Header matching LaborBook layout */}
       <header className="lb-head">
         <div className="lb-head-top">
@@ -161,8 +162,8 @@ export default function StaffMonthPage() {
             <span>Total Present - <b>{data.totals.present + data.totals.double + data.totals.one_half + data.totals.half}</b></span>
             <span> · </span>
             <span>Total Absent - <b>{data.totals.absent}</b></span>
-            {Number(data.totals.overtime_hours) > 0 && (
-              <><span> · </span><span>OT - <b>{data.totals.overtime_hours}h</b></span></>
+            {data.totals.overtime_days > 0 && (
+              <><span> · </span><span>OT days - <b>{data.totals.overtime_days}</b></span></>
             )}
             {isOwner && Number(data.totals.advance_total) > 0 && (
               <><span> · </span><span className="lb-adv-sum">Advance - <b>₹{Number(data.totals.advance_total).toLocaleString('en-IN')}</b></span></>
@@ -196,43 +197,59 @@ export default function StaffMonthPage() {
               {data.days.map(row => {
                 const dayNum = Number(row.day.slice(8, 10));
                 const wd = WEEKDAYS[row.weekday];
-                const ot = Number(row.overtime_hours);
+                const ot = Number(row.overtime_hours) > 0;
                 const dayAdvTotal = row.advances.reduce((s, a) => s + Number(a.amount), 0);
-                const adminLockedMark = !isOwner && row.status !== null && row.status !== 'present' && row.status !== 'absent';
+                const inline = isOwner && row.editable; // every status in the row, wide screens only
 
                 return (
-                  <tr key={row.day} className={!row.editable ? 'is-dim' : undefined}>
+                  <tr key={row.day} className={!row.editable && isOwner ? 'is-dim' : undefined /* the admin can edit almost nothing: don't grey it all */}>
                     <td className="lb-col-date">
                       <div className="lb-date-num">{dayNum}</div>
                       <div className="lb-date-wd">{wd}</div>
                     </td>
 
                     <td className="lb-col-att">
-                      <div className="lb-att-cell">
+                      {inline && (
+                        <div className="lb-inline">
+                          <div className="att-marks" role="group" aria-label={`${fmtDayLong(row.day)}: status`}>
+                            {OWNER_STATUSES.map(s => (
+                              <button
+                                key={s} type="button" aria-pressed={row.status === s} disabled={saveDay.isPending}
+                                className={markClass(s, row.status === s)} title={STATUS_WORDS[s]}
+                                aria-label={`${STATUS_WORDS[s]}, ${fmtDayLong(row.day)}`}
+                                onClick={() => quickMark(row, row.status === s ? null : s)}
+                              >{STATUS_SHORT[s]}</button>
+                            ))}
+                          </div>
+                          <button
+                            type="button" className="att-ot" aria-pressed={ot} disabled={!row.status || saveDay.isPending}
+                            title={row.status ? 'Overtime day' : 'Mark the day first'} aria-label={`Overtime day, ${fmtDayLong(row.day)}`}
+                            onClick={() => quickMark(row, row.status, !ot)}
+                          >OT</button>
+                        </div>
+                      )}
+                      <div className={`lb-att-cell${inline ? ' lb-compact' : ''}`}>
                         <div className="lb-att-main">
                           {row.status ? (
                             <>
                               <button
                                 type="button"
                                 className={markClass(row.status, true)}
-                                disabled={!row.editable || adminLockedMark}
-                                onClick={() => {
-                                  if (isOwner) openMenu(row);
-                                  else quickMark(row, null);
-                                }}
-                                title={isOwner ? 'Change attendance' : 'Clear mark'}
-                                aria-label={`${STATUS_WORDS[row.status]}, ${fmtDayLong(row.day)}: ${isOwner ? 'change' : 'clear'}`}
+                                disabled={!row.editable || !isOwner}
+                                onClick={() => openMenu(row)}
+                                title="Change attendance"
+                                aria-label={`${STATUS_WORDS[row.status]}, ${fmtDayLong(row.day)}${isOwner ? ': change' : ''}`}
                               >
                                 {STATUS_SHORT[row.status]}
                               </button>
-                              {ot > 0 && (
+                              {ot && (
                                 <button
                                   type="button"
                                   className="lb-ot-tag"
                                   disabled={!row.editable || !isOwner}
                                   onClick={() => isOwner && openMenu(row)}
                                 >
-                                  OT {row.overtime_hours}h
+                                  OT
                                 </button>
                               )}
                             </>
@@ -329,21 +346,15 @@ export default function StaffMonthPage() {
               ))}
             </div>
 
-            <label className="lb-ot-field">
-              <span>OT — Overtime hours (paid at regular hourly rate)</span>
-              <input
-                type="number"
-                inputMode="decimal"
-                min="0"
-                max="24"
-                step="0.25"
-                placeholder="0"
-                value={menuOt}
-                disabled={!menuStatus}
-                onChange={e => setMenuOt(e.target.value)}
-              />
-              {!menuStatus && <small className="muted">Pick an attendance status above before adding OT hours.</small>}
-            </label>
+            <div className="lb-ot-field">
+              <span>Overtime: you add the amount on the Pay page</span>
+              <div>
+                <button type="button" className="att-ot" aria-pressed={menuOt} disabled={!menuStatus} onClick={() => setMenuOt(v => !v)}>
+                  OT day
+                </button>
+              </div>
+              {!menuStatus && <small className="muted">Pick an attendance status above first.</small>}
+            </div>
 
             <div className="lb-sheet-actions">
               {menuDay.status && (

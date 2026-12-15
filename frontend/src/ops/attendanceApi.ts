@@ -95,8 +95,10 @@ export interface Payslip {
   leave_used: string;
   leave_carry_out: string;
   gross: string;
-  overtime_hours: string;
-  overtime_rate: string;
+  /** Missing on payslips frozen before OT became days (they have overtime_hours instead). */
+  overtime_days?: number;
+  overtime_hours?: string;
+  /** OT rupees: typed by the owner (hours × rate on old frozen payslips). */
   overtime: string;
   repayment: string;
   net: number;
@@ -136,7 +138,7 @@ export interface StaffMonth {
     half: number;
     leave: number;
     off: number;
-    overtime_hours: string;
+    overtime_days: number;
     advance_total: string;
   };
   days: StaffMonthDay[];
@@ -172,8 +174,8 @@ export const useSaveStaff = () => useStaffMutation(({ id, ...data }: Partial<Sta
 export const useSaveSettings = () => useStaffMutation((data: StaffSettings) => apiClient.put('/staff/settings', data));
 export const useSaveDay = () => useStaffMutation((data: { day: string; rows: { staff_id: number; status: Status | null; overtime_hours: string }[] }) =>
   apiClient.put<MarkDay>('/staff/attendance', data).then(r => r.data));
-export const useSetRepayment = () => useStaffMutation(({ id, month, repayment }: { id: number; month: string; repayment: string }) =>
-  apiClient.put(`/staff/${id}/payslip`, { repayment }, { params: { month } }));
+export const useSetPayslip = () => useStaffMutation(({ id, month, ...data }: { id: number; month: string; repayment?: string; overtime_pay?: string }) =>
+  apiClient.put(`/staff/${id}/payslip`, data, { params: { month } }));
 export const useMarkPaid = () => useStaffMutation(({ id, month, paid_on }: { id: number; month: string; paid_on: string | null }) =>
   paid_on
     ? apiClient.post(`/staff/${id}/payslip/paid`, { paid_on }, { params: { month } })

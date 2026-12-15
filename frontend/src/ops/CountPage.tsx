@@ -27,7 +27,7 @@ const ADVANCE_DELAY_MS = 350;
 const formatTime = (date: Date) => date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 export default function CountPage() {
-  const { branch } = useAuth();
+  const { branch, isOwner } = useAuth();
   const branchTag = branch === 'mk' ? 'mk' : 'lily';
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -188,8 +188,8 @@ export default function CountPage() {
           <p><b>{count.items_checked} checked · {count.items_changed} changed · {count.items_skipped} not counted</b></p>
           {count.emailed && <p className="muted">A report is on its way to the owner by email.</p>}
           <LowTonight items={items.filter(item => isLowAt(item, counts[item.id] ?? Number(item.current_quantity)))} byVendor={branch !== 'mk'} />
-          {/* Low stock exists to drive ordering: the count ends on the order messages. Mary's buys nothing itself. */}
-          {branch !== 'mk' && (
+          {/* Low stock exists to drive ordering: the count ends on the owner's order messages. Mary's buys nothing itself. */}
+          {branch !== 'mk' && isOwner && (
             <button type="button" onClick={() => navigate('/admin/ops/order')} className="btn">
               Order for tomorrow
             </button>

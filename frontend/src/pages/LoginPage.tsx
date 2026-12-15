@@ -165,13 +165,6 @@ export default function LoginPage() {
               )}
             </button>
           </form>
-
-          {/* Info Text */}
-          <div className="mt-6 text-center">
-            <p className="text-sm text-muted">
-              Default credentials: <span className="font-mono font-medium text-neutral-text-dark">admin</span> / <span className="font-mono font-medium text-neutral-text-dark">changeme123</span>
-            </p>
-          </div>
         </div>
 
         {/* Footer */}
@@ -180,7 +173,7 @@ export default function LoginPage() {
             onClick={() => navigate('/tables')}
             className="text-sm text-neutral-text-light hover:text-coffee-brown transition-colors"
           >
-            � Back to Waiter Interface
+            ← Back to Waiter Interface
           </button>
         </div>
       </div>
