@@ -210,6 +210,15 @@ Check these when reading. All are cheap to change.
 
 ## Next up
 
+**New (2026-12-16): Vendor orders folds.** Status: PR to `pre-release`.
+Every vendor's order used to be open at once. Now each vendor is a card that opens on a tap.
+Vendors set to "Morning run" (`vendors.on_morning_run`) sit together on top, open while there's
+something to order. Once a vendor's order is on tomorrow's run and nothing on the card differs from
+it, the card folds to "On the run for {day} · N items" with Preview. Other vendors and Unassigned
+sit below, folded, each showing "N low · M to order". Open and closed cards are kept on the phone
+for the day, like the ticks. Folding hides a card rather than removing it, so a half-typed order
+or the everyday editor stays as it was.
+
 **New (2026-12-13): one flow from count to order to morning run.** Status: built on `pre-release`.
 The owners used to check stock in the app, copy an old WhatsApp message, trim it and type amounts,
 then build the morning run separately. Now Vendor orders is the one place tomorrow is prepared.
