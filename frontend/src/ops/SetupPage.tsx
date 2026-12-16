@@ -7,12 +7,14 @@
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { inventoryApi } from '../api/inventory';
 import {
   useCreateCategory, useCreateItem, useDeleteCategory, useInventoryCategories, useUpdateCategory,
 } from '../hooks/useInventory';
 import { describeApiError } from '../utils/apiError';
+import { costingKeys } from '../hooks/useCosting';
+import { toast } from '../utils/toast';
 import type { InventoryCategory } from '../types/inventory';
 import CountOrderEditor from './CountOrderEditor';
 import InventorySetupGrid from './InventorySetupGrid';
@@ -23,6 +25,7 @@ import './setup.css';
 const SECTIONS = [
   { id: 'setup-items', label: 'Items' },
   { id: 'setup-add', label: 'Add item' },
+  { id: 'setup-retired', label: 'Retired' },
   { id: 'setup-categories', label: 'Categories' },
   { id: 'setup-order', label: 'Count order' },
   { id: 'setup-import', label: 'Import' },
@@ -53,6 +56,11 @@ export default function SetupPage() {
       <section id="setup-add" className="su-sec" aria-labelledby="h-add">
         <h2 id="h-add">Add item</h2>
         <AddItem categories={categories} />
+      </section>
+
+      <section id="setup-retired" className="su-sec" aria-labelledby="h-retired">
+        <h2 id="h-retired">Retired items</h2>
+        <RetiredItems />
       </section>
 
       <section id="setup-categories" className="su-sec" aria-labelledby="h-categories">
@@ -337,5 +345,61 @@ function Categories({ categories }: { categories: InventoryCategory[] }) {
         cancelText="Keep it"
       />
     </div>
+  );
+}
+
+/**
+ * Items retired in the grid. Retiring only hides an item (is_active=false), so its
+ * stock log, price history and counts are all still there; Restore brings it back as it was.
+ */
+function RetiredItems() {
+  const queryClient = useQueryClient();
+  // is_active=false lists every item, active or not; the retired ones are picked out here.
+  const { data, isLoading, error } = useQuery({
+    queryKey: ['inventory', 'items', { is_active: false }],
+    queryFn: () => inventoryApi.getItems({ is_active: false }),
+  });
+  const restore = useMutation({
+    mutationFn: (id: number) => inventoryApi.updateItem(id, { is_active: true }),
+    onSuccess: async item => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['inventory', 'items'] }),
+        queryClient.invalidateQueries({ queryKey: costingKeys.all }),
+      ]);
+      toast.success(`${item.name} is back`, { description: 'It shows in the grid, the count and vendor orders again.' });
+    },
+    onError: error => toast.error('Not restored', { description: describeApiError(error) }),
+  });
+
+  if (isLoading) return <p className="muted">Loading…</p>;
+  if (error) return <p role="alert" className="err">{describeApiError(error)}</p>;
+  const retired = (data?.items ?? []).filter(item => !item.is_active).sort((a, b) => a.name.localeCompare(b.name));
+  if (retired.length === 0) return <p className="muted">Nothing retired. Items retired in the grid above show here, to bring back later.</p>;
+
+  return (
+    <>
+      <p className="muted">Hidden from the grid, the count and vendor orders. Their history is kept: restore one to use it again.</p>
+      <ul className="su-list">
+        {retired.map(item => (
+          <li key={item.id} style={{ paddingLeft: 12 }}>
+            <div className="su-line">
+              <div className="who">
+                <span className="nm">{item.name}</span>
+                <span className="muted">{[item.category_name ?? 'No category', item.brand].filter(Boolean).join(' · ')}</span>
+              </div>
+              <button
+                type="button"
+                className="text-btn"
+                disabled={restore.isPending}
+                onClick={() => restore.mutate(item.id)}
+                aria-label={`Restore ${item.name}`}
+              >
+                {restore.isPending && restore.variables === item.id ? 'Restoring…' : 'Restore'}
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
