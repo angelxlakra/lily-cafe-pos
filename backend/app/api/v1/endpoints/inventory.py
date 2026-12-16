@@ -482,6 +482,14 @@ def update_item(
     if blank:
         raise HTTPException(status_code=422, detail=f"{', '.join(blank)} can't be empty")
     _check_vendors(db, {update_data.get("default_vendor_id")})
+    restoring = bool(update_data.get("is_active")) and not item.is_active
+    if restoring:
+        # Restoring a retired item: an active one may have taken its name since.
+        name = update_data.get("name", item.name)
+        if db.query(InventoryItem.id).filter(
+            func.lower(InventoryItem.name) == name.lower(), InventoryItem.is_active, InventoryItem.id != item.id
+        ).first():
+            raise HTTPException(status_code=409, detail=f"An active item is already called {name}. Rename or retire that one first.")
     before = item.current_quantity
     packs = {key: update_data.pop(key) for key in _PACK_FIELDS if key in update_data}
     for key, value in update_data.items():
@@ -493,7 +501,7 @@ def update_item(
     db.commit()
     db.refresh(item)
     if packs_moved or _PRICE_KEYS & update_data.keys():
-        _typed_price_moved(db, current_user, item)
+        _typed_price_moved(db, current_user, item, why="item restored" if restoring else "price edited")
     return _item_dict(item, pricing.resolve_one(db, item))
 
 @router.post("/items/{item_id}/pack-price", response_model=inventory_schemas.InventoryItem)

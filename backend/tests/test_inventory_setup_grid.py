@@ -136,3 +136,27 @@ def test_setup_order_and_pack_price_are_owner_only(client, auth_headers, items):
         ("post", f"{URL}/{items['oil'].id}/pack-price", {"price": "10", "pack_quantity": "1", "pack_unit": "bottle"}),
     ):
         assert getattr(client, method)(path, headers=auth_headers, json=body).status_code == 403, path
+
+
+def test_retired_item_is_listed_and_restored_with_its_history(client, owner_headers, items, test_db):
+    syrup = items["syrup"]
+    test_db.add(InventoryTransaction(item_id=syrup.id, transaction_type="PURCHASE", quantity=Decimal("2"),
+                                     previous_quantity=Decimal("0"), new_quantity=Decimal("2"), recorded_by="owner"))
+    test_db.commit()
+    assert client.patch(URL, headers=owner_headers, json={"items": [
+        {"id": syrup.id, "is_active": False}, {"id": items["dupe"].id, "is_active": False},
+    ]}).status_code == 200
+
+    # The default list hides it; is_active=false lists every item, retired ones flagged.
+    assert syrup.id not in [i["id"] for i in client.get(URL, headers=owner_headers).json()["items"]]
+    listed = {i["id"]: i["is_active"] for i in client.get(URL, headers=owner_headers, params={"is_active": False}).json()["items"]}
+    assert listed[syrup.id] is False
+
+    response = client.patch(f"{URL}/{syrup.id}", headers=owner_headers, json={"is_active": True})
+    assert response.status_code == 200, response.json()
+    assert response.json()["is_active"] is True
+    assert test_db.query(InventoryTransaction).filter_by(item_id=syrup.id).count() == 1
+
+    # "CHOC SYRUP" can't come back while "Choc syrup" is active again.
+    clash = client.patch(f"{URL}/{items['dupe'].id}", headers=owner_headers, json={"is_active": True})
+    assert clash.status_code == 409

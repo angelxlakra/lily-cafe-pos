@@ -210,6 +210,13 @@ Check these when reading. All are cheap to change.
 
 ## Next up
 
+**New (2026-12-16): retired items can come back.** Status: PR to `pre-release`.
+Retiring was already a soft delete (`is_active = false`): nothing was lost, but nothing showed it.
+Items and categories now has a "Retired items" list with Restore, owner only. Restore is
+`PATCH /items/{id}` with `is_active: true`; it brings back the item with its stock log, price
+history, counts and recipe lines as they were. It's refused (409) while an active item has the
+same name. Stock comes back at its last number, so count it before relying on it.
+
 **New (2026-12-13): one flow from count to order to morning run.** Status: built on `pre-release`.
 The owners used to check stock in the app, copy an old WhatsApp message, trim it and type amounts,
 then build the morning run separately. Now Vendor orders is the one place tomorrow is prepared.
