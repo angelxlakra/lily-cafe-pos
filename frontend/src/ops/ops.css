@@ -642,13 +642,21 @@
   .count-exit { padding: 0 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .count-fold-box, .count-bar > div, .count-row, .ops-nights-toggle svg, .ops .btn, .ops .chip { transition: none; }
+  .count-fold-box, .count-bar > div, .count-row, .ops-nights-toggle svg, .ops-order-head svg, .ops .btn, .ops .chip { transition: none; }
 }
 
 /* Order page */
 .ops-order > p { margin: 4px 0 0; }
-.ops-order .ops-approve h2 { font-size: 17px; margin: 0; }
-.ops-order .ops-approve .top p { margin: 0; }
+.ops-order-group > h2 { font-size: 13px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ops-muted); margin: 24px 0 8px; }
+.ops-order .ops-approve { margin: 8px 0; }
+.ops-order .ops-approve h3 { font-size: 17px; margin: 0; flex: 1; min-width: 0; }
+.ops-order .ops-approve .chg > div > p { margin: 4px 0 0; }
+.ops-order-head { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ops-order-head .nm { display: block; font-weight: 600; }
+.ops-order-head .muted { display: block; font-size: 14px; font-weight: 400; }
+.ops-order-head svg { flex: none; transform: rotate(-90deg); transition: transform 0.15s ease-out; }
+.ops-order-head svg.open { transform: none; }
+.ops-order-head:focus-visible { outline: 2px solid var(--ops-fg); outline-offset: 2px; border-radius: 4px; }
 .ops-order .linkish { min-height: 44px; padding: 0 4px; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
 .ops-order .ops-order-lines { list-style: none; margin: 4px 0 0; padding: 0; }
 .ops-order-lines li { display: flex; align-items: center; gap: 10px; min-height: 52px; border-bottom: 1px solid var(--ops-rule); flex-wrap: wrap; }
@@ -663,7 +671,7 @@
 .ops-order-lines .qty .amt { display: grid; gap: 2px; font-size: 13px; color: var(--ops-muted); }
 .ops-order-lines .qty:has(.amt > span) { align-items: end; }
 .ops-order-lines .qty:has(.amt > span) > .muted { line-height: 44px; }
-.ops-order h3 { font-size: 15px; font-weight: 600; margin: 16px 0 0; }
+.ops-order h4 { font-size: 15px; font-weight: 600; margin: 16px 0 0; }
 .ops-order .tag { font-size: 14px; font-weight: 600; padding: 4px 10px; border: 1px solid var(--ops-rule); border-radius: 6px; }
 @media (max-width: 640px) {
   /* Two amounts don't fit beside the name: they sit under it. */
