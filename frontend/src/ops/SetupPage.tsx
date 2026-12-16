@@ -363,7 +363,8 @@ function RetiredItems() {
     mutationFn: (id: number) => inventoryApi.updateItem(id, { is_active: true }),
     onSuccess: async item => {
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['inventory', 'items'] }),
+        // Everything inventory, as the grid's Save does: the count sheet and category counts too.
+        queryClient.invalidateQueries({ queryKey: ['inventory'] }),
         queryClient.invalidateQueries({ queryKey: costingKeys.all }),
       ]);
       toast.success(`${item.name} is back`, { description: 'It shows in the grid, the count and vendor orders again.' });
