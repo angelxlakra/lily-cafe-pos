@@ -29,6 +29,7 @@ import VendorsPage from './ops/VendorsPage.tsx'
 import StockLogPage from './ops/StockLogPage.tsx'
 import SetupPage from './ops/SetupPage.tsx'
 import RecipePage from './ops/RecipePage.tsx'
+import RecipeChatPage from './ops/RecipeChatPage.tsx'
 import RecipesListPage from './ops/RecipesListPage.tsx'
 import NewMadeItemPage from './ops/NewMadeItemPage.tsx'
 import AttendancePage from './ops/AttendancePage.tsx'
@@ -175,6 +176,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
                 <Route path="setup" element={<ProtectedRoute requiredRole="owner"><SetupPage /></ProtectedRoute>} />
                 <Route path="recipes" element={<ProtectedRoute requiredRole="owner"><RecipesListPage /></ProtectedRoute>} />
                 <Route path="recipes/dish/:menuItemId" element={<ProtectedRoute requiredRole="owner"><RecipePage kind="dish" /></ProtectedRoute>} />
+                <Route path="recipes/chat" element={<ProtectedRoute requiredRole="owner"><RecipeChatPage /></ProtectedRoute>} />
                 <Route path="recipes/made/new" element={<ProtectedRoute requiredRole="owner"><NewMadeItemPage /></ProtectedRoute>} />
                 <Route path="recipes/made/:itemId" element={<ProtectedRoute requiredRole="owner"><RecipePage kind="made" /></ProtectedRoute>} />
                 <Route path="attendance" element={<AttendancePage />} />
