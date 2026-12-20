@@ -210,6 +210,17 @@ Check these when reading. All are cheap to change.
 
 ## Next up
 
+**New (2026-12-20): recipe chat.** Status: built, not released. Design and open questions are in
+`docs/RECIPE_CHAT_PLAN.md`. The owner types a recipe in Hindi, English or Hinglish
+(`/admin/ops/recipes/chat`); the model drafts one card per dish, and nothing is saved until every
+line is settled.
+
+- An item the AI picked stays "check" until the owner confirms it, and isn't carried to the recipe page before then.
+- Adding an inventory item from the chat shows an editable name first and can be undone.
+- A chat recipe opened on a dish that already has one lists what saving would change and take out.
+- Still to do: run 15–20 of Mary's real recipes through it, the smaller design-audit findings, and
+  the owners' agreement to reopen "AI waits" (2026-11-02).
+
 **New (2026-12-13): one flow from count to order to morning run.** Status: built on `pre-release`.
 The owners used to check stock in the app, copy an old WhatsApp message, trim it and type amounts,
 then build the morning run separately. Now Vendor orders is the one place tomorrow is prepared.

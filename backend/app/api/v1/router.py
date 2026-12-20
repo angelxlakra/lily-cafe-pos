@@ -25,6 +25,7 @@ from app.api.v1.endpoints import (
     batches,
     marys,
     market_runs,
+    recipe_chat,
 )
 
 api_router = APIRouter()
@@ -54,6 +55,7 @@ _ROUTERS = [
     (costing, "/costing", "costing", "branched"),
     (batches, "/batches", "batches", "branched"),
     (ask, "/ask", "ask", "lily"),
+    (recipe_chat, "/recipe-chat", "recipe-chat", "branched"),
     (attendance, "/staff", "staff", "branched"),
     (waste, "/waste", "waste", "branched"),
     (marys, "/marys", "marys-kitchen", "branched"),
