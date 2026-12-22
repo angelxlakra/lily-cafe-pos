@@ -302,7 +302,8 @@ The Lily pieces don't filter or switch on it; Mary's Kitchen adds the token clai
    - Login decides branch: `lily_admin` → Lily, `mk_admin` → Mary's. One owner login sees both,
      with a Lily / Mary's switch.
    - Mary's: inventory and count, recipes and costing, waste log, staff and attendance,
-     cash counter. No tables or orders. Starts with an empty item list.
+     cash counter. No tables or orders. Item list seeded on production 2026-12-21 from Mary's own
+     stock list (`scripts/seed_marys_inventory.py`): 76 items, 60 linked to Lily's so transfers add to them.
    - Daily sales entry: number of orders, cash, UPI, card; total and average per order worked out;
      total feeds Mary's cash counter.
    - Transfers Lily → Mary's: Lily logs what it sent (stock out); Mary's sees "on its way" and
