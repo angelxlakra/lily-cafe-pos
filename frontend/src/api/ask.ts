@@ -26,7 +26,7 @@ export interface Side {
 
 /** One part of a plan. The server wants every field, with the unused ones null. */
 export interface PlanBlock {
-  type: 'report' | 'trend' | 'compare' | 'ranking';
+  type: 'report' | 'trend' | 'compare' | 'ranking' | 'what_changed';
   report: string | null;
   dish: string | null;
   limit: number | null;
@@ -137,6 +137,23 @@ export interface RankingData {
   notes: string[];
 }
 
+export interface ChangeLine {
+  kind: 'orders' | 'weekday' | 'dish' | 'category' | 'time' | 'parcel' | 'cancelled';
+  text: string;
+  /** Null for a line that is only a sentence. */
+  change_rupees: number | null;
+  tap: Tap | null;
+}
+
+export interface WhatChangedData {
+  verdict: 'changed' | 'spread' | 'flat' | 'no_earlier' | 'no_sales' | 'uneven';
+  /** Said when there is nothing to list. */
+  sentence: string | null;
+  lines: ChangeLine[];
+  notes: string[];
+  basis: string;
+}
+
 interface BlockFrame {
   title: string;
   period_label: string | null;
@@ -153,6 +170,7 @@ export type AnswerBlock = BlockFrame &
     | { type: 'trend'; data: TrendData | null }
     | { type: 'compare'; data: CompareData | null }
     | { type: 'ranking'; data: RankingData | null }
+    | { type: 'what_changed'; data: WhatChangedData | null }
     | { type: 'report'; data: Record<string, unknown> | null }
   );
 

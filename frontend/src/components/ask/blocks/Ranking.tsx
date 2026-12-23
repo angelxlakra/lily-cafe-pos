@@ -1,8 +1,6 @@
 import type { RankingData, RankingRow, Scope, Tap } from '../../../api/ask';
 import { inr, num } from '../format';
-import { Notes, Row } from '../parts';
-
-const signed = (value: number, text: string) => `${value < 0 ? '−' : '+'}${text}`;
+import { Notes, Row, signed } from '../parts';
 
 export default function Ranking({ data, open, onOpen }: { data: RankingData; open: Scope | null; onOpen: (tap: Tap) => void }) {
   // Dishes are ranked by how many sold, categories by money: the bars show what the order is based on.

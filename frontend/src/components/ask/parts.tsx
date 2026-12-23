@@ -8,6 +8,8 @@ import { inr, num } from './format';
 
 export const amount = (value: number | null, unit: Unit) => (unit === 'rupees' ? inr(value) : num(value));
 
+export const signed = (value: number, text: string) => `${value < 0 ? '−' : '+'}${text}`;
+
 /** One line of a list: a button when it opens something. */
 export function Row({
   name, sub, figure, share, current, onOpen,

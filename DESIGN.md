@@ -281,7 +281,7 @@ The payment modal's Remaining tile counts down as payments are added. When it la
 
 ### Ask page
 A scrapbook page, not a chat: one answer fills the page, and a tap or a question turns to the next. These pieces belong to this page only (`.ask-*` in `index.css`):
-- **Decoration:** a drawn Lily Leaf underline below the title, a cup on the opening page and on "can't answer" pages, and the day's sales on a slightly tilted note held with tape. Answers themselves carry only the underline.
+- **Decoration:** a drawn Lily Leaf underline below the title, a cup on the opening page and on "can't answer" pages, and the day's sales on a slightly tilted note held with tape. Answers themselves carry only the underline, and “What changed” sits on a flat taped note.
 - **Pills** say what the page is about (days, dish) and open a sheet to change it. Either/or choices stay visible worded toggles.
 - **Bars are buttons**, not Recharts, because each one opens its day. The earlier period sits behind in Neutral Border. Above 7 bars, a tap picks the bar and a full-size row below opens it.
 - **Rows** are at least 56px: name, figure, arrow.

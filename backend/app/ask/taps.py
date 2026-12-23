@@ -5,6 +5,7 @@ page's plan back with one change. Both are made here and checked like a plan
 from the model, so none of it needs the model.
 """
 
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from typing import Literal
 
@@ -114,6 +115,8 @@ def page_title(blocks: list[ReadyBlock]) -> str:
         what = f"{how} {'dishes' if block.by == 'dish' else 'categories'}"
         if block.scope != ALL:
             what += f" in {captions.scope_name(block.scope)}"
+    elif block.type == "what_changed":
+        what = "What changed" if block.scope == ALL else f"What changed in {captions.scope_name(block.scope)}"
     else:
         measure = block.measures[0]
         what = _what(block.scope) if measure is Measure.SALES else captions.subject(measure, block.scope)
@@ -182,7 +185,9 @@ def apply_change(plan: RouterDecision, change: Change, now: datetime) -> RouterD
     """The plan with one thing changed on every block it fits."""
     check_shape(plan.blocks)
     if change.period:
-        blocks = [_with_period(b, change.period, now) for b in plan.blocks]
+        # All time has nothing before it to have changed from.
+        kept = [b for b in plan.blocks if b.type != "what_changed" or not _is_all_time(change.period)]
+        blocks = [_with_period(b, change.period, now) for b in kept]
     elif change.scope:
         blocks = _with_scope(plan.blocks, change.scope)
     elif change.side_a or change.side_b:
@@ -209,8 +214,8 @@ def _with_period(block: BlockOut, period: PeriodOut, now: datetime) -> BlockOut:
     if block.type == "report":
         return block if REPORTS[block.report].period == "none" else _updated(block, period=period)
     if block.type != "compare":
-        all_time = isinstance(period, NamedOut) and period.name is NamedPeriod.ALL_TIME
-        return _updated(block, period=period, compare_to=_PREVIOUS if block.compare_to and not all_time else None)
+        compare_to = _PREVIOUS if block.compare_to and not _is_all_time(period) else None
+        return _updated(block, period=period, compare_to=compare_to)
     a, b = block.side_a, block.side_b
     if a.scope != b.scope:
         return _updated(block, side_a=_updated(a, period=period), side_b=_updated(b, period=period))
@@ -218,6 +223,10 @@ def _with_period(block: BlockOut, period: PeriodOut, now: datetime) -> BlockOut:
     return _updated(
         block, side_a=SideOut(scope=a.scope, period=pair.period), side_b=SideOut(scope=a.scope, period=pair.compare_to)
     )
+
+
+def _is_all_time(period: PeriodOut) -> bool:
+    return isinstance(period, NamedOut) and period.name is NamedPeriod.ALL_TIME
 
 
 def _with_scope(blocks: list[BlockOut], scope: ScopeOut) -> list[BlockOut]:
@@ -230,7 +239,7 @@ def _with_scope(blocks: list[BlockOut], scope: ScopeOut) -> list[BlockOut]:
         elif block.type == "compare":
             sides = {s: _updated(getattr(block, s), scope=scope) for s in ("side_a", "side_b")}
             changed.append(_updated(block, measures=None, **sides))
-        elif block.type == "ranking" and scope.kind != "dish":
+        elif block.type == "what_changed" or (block.type == "ranking" and scope.kind != "dish"):
             changed.append(_updated(block, scope=scope))
         elif block.report == "dish_details" and scope.kind == "dish":
             changed.append(_updated(block, dish=scope.name))
@@ -254,7 +263,7 @@ def _with_side(blocks: list[BlockOut], name: str, scope: ScopeOut) -> list[Block
 
 
 def _with_comparison(block: BlockOut, to: ShownComparison, now: datetime) -> BlockOut:
-    if block.type not in ("trend", "ranking"):
+    if block.type not in ("trend", "ranking", "what_changed"):
         return block
     if to == "previous":
         return _updated(block, compare_to=_PREVIOUS)
@@ -286,7 +295,14 @@ def _between(start: date, end: date) -> DayOut | RangeOut:
 
 
 def add_other_half(db: Session, blocks: list[ReadyBlock]) -> list[ReadyBlock]:
-    """A sales chart gets the dishes behind it (the rest of its category, for one dish), and a list gets its chart."""
+    """A sales chart gets the dishes behind it (the rest of its category, for one dish), and a list gets its chart.
+
+    What changed makes little sense before how much, so it gets the chart first.
+    """
+    at = next((i for i, b in enumerate(blocks) if b.type == "what_changed"), None)
+    if at is not None and len(blocks) < MAX_BLOCKS and not any(b.type in ("trend", "compare") for b in blocks):
+        chart = replace(blocks[at], type="trend", measures=(Measure.SALES,))
+        blocks = [*blocks[:at], chart, *blocks[at:]]
     if len(blocks) == 1 and blocks[0].type == "ranking":
         (listed,) = blocks
         chart = ReadyBlock(
@@ -318,6 +334,19 @@ def add_taps(block: ReadyBlock, answer: AnswerBlock, now: datetime) -> None:
             plan = as_plan(block)
             compare_to = plan.compare_to or (_PREVIOUS if block.period.start_day else None)
             row["tap"] = _tap(ScopeOut(kind=block.by, name=row["name"]), plan.period, compare_to, now)
+    elif block.type == "what_changed":
+        for line in answer.data["lines"]:
+            line["tap"] = _open_line(block, line, now)
+
+
+def _open_line(block: ReadyBlock, line: dict, now: datetime) -> dict | None:
+    if line["kind"] in ("dish", "category"):
+        plan = as_plan(block)
+        return _tap(ScopeOut(kind=line["kind"], name=line["name"]), plan.period, plan.compare_to, now)
+    if line["date"] is None:
+        return None
+    this, earlier = (DayOut(kind="day", date=line[key]) for key in ("date", "previous_date"))
+    return _tap(_scope_out(block.scope), this, earlier, now)
 
 
 def _open_dates(block: ReadyBlock, size: str, first: str | None, now: datetime) -> dict | None:

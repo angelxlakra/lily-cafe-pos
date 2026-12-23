@@ -76,7 +76,7 @@ class BlockOut(BaseModel):
     """One block of an answer. Flat, with unused fields null, because strict
     mode may limit nested unions; blocks.check_shape rejects stray fields."""
 
-    type: Literal["report", "trend", "compare", "ranking"]
+    type: Literal["report", "trend", "compare", "ranking", "what_changed"]
     report: ReportId | None
     dish: str | None
     limit: int | None
@@ -131,6 +131,7 @@ Block types. Every field of a block must be present; leave every field not liste
 - trend: one measure over time. Fields: measure, scope, period, compare_to.
 - compare: two sides next to each other. Fields: side_a, side_b (each a scope and a period), measures (null unless the owner asks for particular ones).
 - ranking: a list of dishes or categories. Fields: by, order (top, bottom, rising, falling), scope, period, compare_to, limit. Use it for best sellers, worst sellers, and what is growing or dying. rising and falling always need compare_to.
+- what_changed: which days, dishes and hours a change in sales came from. Fields: scope, period, compare_to. Use it only where rule 3 or 4 says.
 
 Reports:
 {catalogue}
@@ -138,8 +139,8 @@ Reports:
 Rules:
 1. Use the fewest blocks that answer the question: usually one, never more than five. Put the block that answers the question first. Never add a block the owner didn't ask about, and never the same block twice. period_summary is always the only block.
 2. "How were sales" for a period that is over: sales_summary, then a sales trend with compare_to {{"kind":"previous"}}. Asked about today, or only for a figure: sales_summary alone.
-3. Why questions ("why was last week slow", "sale kam kyun thi"): one sales trend for that period with compare_to {{"kind":"previous"}}.
-4. Comparisons ("X vs Y", "compare X and Y", "better than last week"): one compare block. "Better than last week" is this_week against last_week. When the owner compares two dishes or categories, both sides take the same period.
+3. Why questions ("why was last week slow", "sale kam kyun thi"): a sales trend for that period with compare_to {{"kind":"previous"}}, then what_changed with the same scope, period and compare_to. Only for sales going up or down, not for other reports.
+4. Comparisons ("X vs Y", "compare X and Y", "better than last week"): one compare block. "Better than last week" is this_week against last_week. When the owner compares two dishes or categories, both sides take the same period. When the owner compares the sales of two periods, what_changed may follow, with the later period in period and the earlier one in compare_to; never for two dishes or categories.
 5. Measure: sales is money, orders is bills, quantity is portions, average_order is the average bill and works only for the whole cafe (scope all).
 6. Scope: all, food, beverages, category or dish. For a category or dish copy the name exactly as the owner wrote it, including spelling and language. Do not correct, translate or complete it; matching happens later. For the others name is null.
 7. A question about how one dish is doing: report dish_details with the name in dish, copied the same way.
@@ -158,7 +159,7 @@ _EXAMPLES = """Examples (question → plan; only fields that aren't null are sho
 "compare August and September" → {"action":"answer","blocks":[{"type":"compare","side_a":{"scope":{"kind":"all"},"period":{"kind":"month","year":{year},"month":8}},"side_b":{"scope":{"kind":"all"},"period":{"kind":"month","year":{year},"month":9}}}]}
 "chai vs coffee this month" → {"action":"answer","blocks":[{"type":"compare","side_a":{"scope":{"kind":"dish","name":"chai"},"period":{"kind":"named","name":"this_month"}},"side_b":{"scope":{"kind":"dish","name":"coffee"},"period":{"kind":"named","name":"this_month"}}}]}
 "which dishes are dying" → {"action":"answer","blocks":[{"type":"ranking","by":"dish","order":"falling","period":{"kind":"named","name":"last_30_days"},"compare_to":{"kind":"previous"}}]}
-"pichle hafte sale kam kyun thi" → {"action":"answer","blocks":[{"type":"trend","measure":"sales","period":{"kind":"named","name":"last_week"},"compare_to":{"kind":"previous"}}]}
+"pichle hafte sale kam kyun thi" → {"action":"answer","blocks":[{"type":"trend","measure":"sales","period":{"kind":"named","name":"last_week"},"compare_to":{"kind":"previous"}},{"type":"what_changed","period":{"kind":"named","name":"last_week"},"compare_to":{"kind":"previous"}}]}
 "which dish performed best since august this year" → {"action":"answer","blocks":[{"type":"ranking","by":"dish","order":"top","period":{"kind":"since","start":"{august_first}"}}]}
 (previous plan: dish_details, dish "masala chai", period this_month) "and last month?" → {"action":"answer","blocks":[{"type":"report","report":"dish_details","dish":"masala chai","period":{"kind":"named","name":"last_month"}}]}
 (previous plan: trend, sales, period 2026-12-14 to 2026-12-20, compare_to 2026-12-07 to 2026-12-13) "and last month?" → {"action":"answer","blocks":[{"type":"trend","measure":"sales","period":{"kind":"named","name":"last_month"},"compare_to":{"kind":"previous"}}]}

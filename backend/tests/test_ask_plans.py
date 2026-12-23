@@ -213,7 +213,7 @@ def test_prompt_offers_only_what_can_be_planned():
     prompt = build_system_prompt(date(2026, 12, 22))
     assert "compare_periods" not in prompt
     assert "- top_items" not in prompt  # a ranking answers it, and can be changed in place
-    assert "what_changed" not in prompt  # not until it can be filled
+    assert '"type":"what_changed"' in prompt
     assert "2026-08-01" in prompt
     assert not [left for left in ("{year}", "{catalogue}", "{august_first}", "{{") if left in prompt]
 

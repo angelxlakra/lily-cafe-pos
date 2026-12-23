@@ -25,6 +25,8 @@ and deployed.
 - Ask is now one page instead of a chat. Tap a bar, dish or row to open it, change
   the days or the dish in place, compare two dishes, and use Back to return
 - Taps and changes don't use the model; only typed questions do
+- “Why was last week slow?” now shows what changed: fewer or smaller orders, and the
+  days, dishes and hours that moved most. Tap a day or dish to open it
 - See [ANALYTICS_SETUP.md](ANALYTICS_SETUP.md)
 
 #### 🔌 Read-only MCP server (opt-in)
