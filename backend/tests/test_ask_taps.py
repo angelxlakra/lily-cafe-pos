@@ -304,6 +304,12 @@ def test_dish_list_added_once(db):
     assert [b.type for b in shown(db, *per_dish).blocks] == ["compare", "trend", "trend"]
 
 
+@pytest.mark.parametrize("period", ["today", "last_week"])
+def test_a_short_period_against_all_time(db, period):
+    page = shown(db, block("trend", measure="sales", period=named(period), compare_to=named("all_time")))
+    assert page.controls.compare_to is None
+
+
 def test_a_list_on_its_own_gets_the_chart_after_it(db):
     page = shown(db, block("ranking", by="dish", order="rising", scope=scope("beverages"), compare_to=PREVIOUS))
     assert [b.type for b in page.blocks] == ["ranking", "trend"]

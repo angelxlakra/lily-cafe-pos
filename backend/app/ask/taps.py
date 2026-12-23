@@ -156,7 +156,7 @@ def controls(blocks: list[ReadyBlock], now: datetime) -> Controls:
 def _comparison(trend: ReadyBlock, now: datetime) -> ShownComparison | None:
     """Offered up to a week: four weeks before a month is no fairer than the month before."""
     period, earlier = trend.period, trend.compare_to
-    if earlier is None or period.start_day is None or (period.end_day - period.start_day).days >= 7:
+    if earlier is None or None in (period.start_day, earlier.start_day) or (period.end_day - period.start_day).days >= 7:
         return None
     if period.start_day - earlier.start_day == period.end_day - earlier.end_day == _FOUR_WEEKS:
         return "four_weeks"
