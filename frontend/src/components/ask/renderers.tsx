@@ -283,7 +283,7 @@ export function ComparePeriods({ data }: { data: Data }) {
                     tone === 'up' ? 'text-xs text-success' : tone === 'down' ? 'text-xs text-error' : 'text-xs text-neutral-text-muted'
                   }
                 >
-                  {delta === undefined ? '' : `${delta > 0 ? '▲' : delta < 0 ? '▼' : '•'} ${fmt(Math.abs(delta))} (${pct(Math.abs(change[pctKey] ?? 0), 1)})`}
+                  {delta === undefined ? '' : `${delta > 0 ? '▲' : delta < 0 ? '▼' : '•'} ${fmt(Math.abs(delta))}${prev[key] ? ` (${pct(Math.abs(change[pctKey] ?? 0), 1)})` : ''}`}
                 </div>
               </div>
               <div className="text-right font-semibold tabular-nums text-neutral-text-dark">{fmt(cur[key] ?? 0)}</div>

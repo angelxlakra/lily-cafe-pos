@@ -301,8 +301,9 @@ def register_tools(mcp: MCPServer) -> None:
     ) -> dict:
         """Compare one period against the one before it — revenue, order count and
         average order value, with the change and percentage change for each. Both
-        sides stop at the same point, so the previous figure is not a full day,
-        week or month. Use for trend, growth and 'how are we doing versus'
+        sides stop at the same point, so the previous figure is usually not a
+        full day, week or month (a shorter last month stops at its own end). A
+        previous figure of 0 has no meaningful percentage. Use for trend, growth and 'how are we doing versus'
         questions.
         """
         return _run(

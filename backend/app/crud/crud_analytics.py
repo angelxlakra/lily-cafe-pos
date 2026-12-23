@@ -524,8 +524,8 @@ def get_time_comparison_tool(
     aov_change = current_aov - previous_aov
     aov_change_pct = (aov_change / previous_aov * 100) if previous_aov > 0 else 0
 
-    # Determine trend
-    if revenue_change_pct > 5:
+    # Determine trend. Any sale after none is up, though it has no percentage.
+    if revenue_change_pct > 5 or (previous_revenue == 0 and current_revenue > 0):
         trend = "up"
     elif revenue_change_pct < -5:
         trend = "down"

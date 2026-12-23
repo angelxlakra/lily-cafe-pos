@@ -6,6 +6,8 @@ import pytest
 
 from app.ask.captions import caption_for
 from app.crud.crud_analytics import get_parcel_vs_dinein_tool, get_time_comparison_tool
+from app.mcp.units import normalize_money
+from app.models.models import OrderStatus
 from tests.ask_helpers import ist, make_dish, paid_order
 
 
@@ -114,3 +116,31 @@ def test_split_captions_say_before_gst(report_id, first, second):
         second: {"revenue_rupees": 100, "revenue_percentage": 33.33},
     }
     assert "of sales before GST" in caption_for(report_id, data, "", None)
+
+
+def test_first_sale_against_nothing_is_up_without_a_percentage(db_session, chai):
+    paid_order(db_session, ist(2026, 9, 20, 9), [(chai, 1)])
+    r = compare(db_session, "today_vs_yesterday", ist(2026, 9, 20, 10))
+    assert r["trend"] == "up"
+    caption = caption_for("compare_periods", normalize_money(r, "get_time_comparison"), "", None)
+    assert caption.startswith("Revenue is up ₹30: ₹30 against ₹0")
+    assert "%" not in caption
+
+
+def test_no_sales_on_either_side_is_flat(db_session):
+    assert compare(db_session, "today_vs_yesterday", ist(2026, 9, 20, 10))["trend"] == "flat"
+
+
+def test_parcel_split_counts_orders_once_and_only_paid_ones_in_range(db_session):
+    a = make_dish(db_session, "Dish A", "Mains", price_paise=10000)
+    b = make_dish(db_session, "Dish B", "Mains", price_paise=20000)
+    mixed = paid_order(db_session, ist(2026, 9, 20), [(a, 1), (b, 1), (b, 1)])
+    mixed.order_items[0].is_parcel = True
+    paid_order(db_session, ist(2026, 9, 20), [(a, 1)], status=OrderStatus.ACTIVE)
+    paid_order(db_session, ist(2026, 9, 18), [(a, 1)])
+    db_session.commit()
+
+    r = json.loads(get_parcel_vs_dinein_tool(db_session, "2026-09-19T18:30:00", "2026-09-20T18:29:59"))
+    assert r["dine_in"]["order_count"] == 1 and r["dine_in"]["revenue_rupees"] == 40000
+    assert r["dine_in"]["avg_order_value_rupees"] == 40000
+    assert r["parcel"]["order_percentage"] == 100 and r["dine_in"]["order_percentage"] == 100

@@ -270,7 +270,9 @@ def _compare(d: Data, _: str, __: str | None) -> str:
     direction = "up" if delta > 0 else "down" if delta < 0 else "level"
     line = f"Revenue is {direction}"
     if delta:
-        line += f" {rupees(abs(delta))} ({pct(abs(change.get('revenue_change_percentage') or 0))})"
+        line += f" {rupees(abs(delta))}"
+        if prev.get("revenue_rupees"):  # no percentage of nothing
+            line += f" ({pct(abs(change.get('revenue_change_percentage') or 0))})"
     line += f": {rupees(cur.get('revenue_rupees'))} against {rupees(prev.get('revenue_rupees'))} by the same point before"
     orders_delta = change.get("orders_change") or 0
     if orders_delta:
