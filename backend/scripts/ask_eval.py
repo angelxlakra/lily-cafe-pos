@@ -43,8 +43,10 @@ CASES: list[tuple[str, list[str], int, str | None]] = [
     ("how were sales last week", ["report:sales_summary", "trend"], 2, "named"),
     ("chai vs coffee this month", ["compare"], 3, "named"),
     ("which dishes are dying", ["ranking:falling"], 1, None),
-    ("pichle hafte sale kam kyun thi", ["trend"], 2, "named"),
-    ("why was last week slow", ["trend"], 2, "named"),
+    ("pichle hafte sale kam kyun thi", ["trend", "what_changed"], 2, "named"),
+    ("why was last week slow", ["trend", "what_changed"], 2, "named"),
+    ("sales kyun badhi is mahine", ["trend", "what_changed"], 2, "named"),
+    ("why did beverages drop in november", ["trend", "what_changed"], 2, "month"),
     # More of what owners ask, and how
     ("aaj ki sale kitni hui", ["report:sales_summary"], 1, "named"),
     ("आज कितनी बिक्री हुई", ["report:sales_summary"], 1, "named"),
@@ -98,7 +100,11 @@ WEEK = dates("2026-12-14", "2026-12-20")
 WHOLE = {"kind": "all", "name": None}
 TWO_WEEKS = {"scope": WHOLE, "period": WEEK, "compare_to": dates("2026-12-07", "2026-12-13")}
 BEST_DISHES = {"type": "ranking", "by": "dish", "order": "top", "limit": 10}
-SALES_LAST_WEEK = as_run({"type": "trend", "measure": "sales", **TWO_WEEKS}, {**BEST_DISHES, **TWO_WEEKS})
+SALES_LAST_WEEK = as_run(
+    {"type": "trend", "measure": "sales", **TWO_WEEKS},
+    {"type": "what_changed", **TWO_WEEKS},
+    {**BEST_DISHES, **TWO_WEEKS},
+)
 
 # (previous question, previous plan as run, follow-up, expected blocks, what must hold)
 FOLLOW_UPS = [
@@ -106,14 +112,14 @@ FOLLOW_UPS = [
         "why was last week slow",
         SALES_LAST_WEEK,
         "and last month?",
-        ["trend"],
+        ["trend", "what_changed"],
         lambda two: two.blocks[0].period.kind in ("named", "month") and two.blocks[0].compare_to.kind == "previous",
     ),
     (
         "why was last week slow",
         SALES_LAST_WEEK,
         "only beverages",
-        ["trend"],
+        ["trend", "what_changed"],
         lambda two: two.blocks[0].scope.kind == "beverages" and two.blocks[0].period.start == "2026-12-14",
     ),
     (
@@ -182,7 +188,7 @@ def run_pair(pair):
 def run_follow_up(case):
     asked, previous, question, expected, holds = case
     result = timed(question, previous, asked)
-    wrong = problem(result[0], expected, 2, None)
+    wrong = problem(result[0], expected, 3, None)
     return result, wrong or (None if holds(result[0]) else "changed more, or less, than was asked")
 
 

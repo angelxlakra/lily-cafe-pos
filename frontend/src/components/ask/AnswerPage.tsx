@@ -7,6 +7,7 @@ import { beforeWord, comparePlan, salesPlan } from './answer';
 import Compare from './blocks/Compare';
 import Ranking from './blocks/Ranking';
 import Trend from './blocks/Trend';
+import WhatChanged from './blocks/WhatChanged';
 import { PeriodSheet, Pill, ScopeSheet, scopeName, Toggle } from './Controls';
 import { Basis } from './parts';
 import { ReportView } from './renderers';
@@ -94,13 +95,15 @@ export default function AnswerPage({
             <Ranking data={block.data} open={controls?.scope ?? null} onOpen={opens} />
           </>
         );
+      case 'what_changed':
+        return <WhatChanged data={block.data} onOpen={opens} />;
       default:
         return <div className="mt-4"><ReportView reportId={block.report_id ?? ''} data={block.data} /></div>;
     }
   };
 
   const basisOf = (block?: AnswerBlock) =>
-    block && block.type !== 'report' ? <Basis basis={block.data?.basis} /> : null;
+    block && block.type !== 'report' && block.type !== 'what_changed' ? <Basis basis={block.data?.basis} /> : null;
 
   return (
     <>
@@ -133,7 +136,7 @@ export default function AnswerPage({
         {rest.length > 0 && (
           <div className="min-w-0 space-y-9">
             {rest.map((block, i) => (
-              <section key={i}>
+              <section key={i} className={block.type === 'what_changed' ? 'ask-note p-5' : undefined}>
                 <h2 className="break-words">{block.title}</h2>
                 {block.period_label && <p className="text-sm text-neutral-text-light">{block.period_label}</p>}
                 {basisOf(block)}

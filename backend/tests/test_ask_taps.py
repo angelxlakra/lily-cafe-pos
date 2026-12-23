@@ -8,6 +8,7 @@ from app.ask.metrics import Scope
 from app.ask.router import RouterDecision
 from app.ask.service import ask, show
 from app.ask.taps import Change, apply_change, controls, page_title, suggestions
+from app.models.models import MenuItem
 from tests.ask_helpers import ist, make_dish, paid_order
 from tests.ask_plans import PREVIOUS, FakeRouter, block, dates, month, named, on, plan, scope, side
 
@@ -332,6 +333,8 @@ def test_a_list_on_its_own_gets_the_chart_after_it(db):
         (block("report", report="cash_counter"), "Cash counter, today"),
         (block("report", report="inventory_status"), "Stock levels"),
         (block("report", report="dish_details", dish="Masala Chai"), "Masala Chai, December so far"),
+        (block("what_changed", period=LAST_WEEK), "What changed, last week"),
+        (block("what_changed", period=LAST_WEEK, scope=scope("beverages")), "What changed in Beverages, last week"),
     ],
 )
 def test_page_titles(db, item, title):
@@ -413,3 +416,117 @@ def test_plans_are_for_the_owner_only(post, auth_headers):
 def test_a_question_is_its_own_title(db):
     result = ask(db, "how were sales", FakeRouter(plan(block("trend", measure="sales"))), now=NOW, blocks=True)
     assert result.title == "how were sales"
+
+
+# ----------------------------------------------------------------------
+# What changed
+# ----------------------------------------------------------------------
+
+
+@pytest.fixture
+def week(db):
+    """Two weeks of the same trade, but for a poor Tuesday the 15th."""
+    chai, ramen = (db.query(MenuItem).filter_by(name=n).one() for n in ("Masala Chai", "Chicken Ramen"))
+    for n in range(14):
+        day = 7 + n
+        for hour in (10, 13, 13, 19):
+            if day != 15 or hour == 10:
+                paid_order(db, ist(2026, 12, day, hour), [(chai, 2), (ramen, 2)])
+    return db
+
+
+WHY = (
+    block("trend", measure="sales", period=LAST_WEEK, compare_to=PREVIOUS),
+    block("what_changed", period=LAST_WEEK, compare_to=PREVIOUS),
+)
+
+
+def types(answer):
+    return [b.type for b in answer.blocks]
+
+
+def test_what_changed_on_the_page(week):
+    answer = shown(week, *WHY)
+    assert types(answer) == ["trend", "what_changed", "ranking"]
+    part = of(answer, "what_changed")
+    assert (part.title, part.period_label, part.data["verdict"]) == ("What changed", "Last week, 14–20 Dec 2026", "changed")
+    assert part.data["lines"][0]["kind"] == "orders"
+    assert part.data["lines"][0]["tap"] is None
+
+
+def test_what_changed_opens_the_day_it_names(week):
+    rows = of(shown(week, *WHY), "what_changed").data["lines"]
+    tap = tap_in(rows, kind="weekday")
+    assert tap.label == "All sales, Tue 15 Dec 2026"
+    assert opened(week, tap) == ("trend", "sales", metrics.ALL, ("2026-12-15",) * 2, ("2026-12-08",) * 2)
+
+
+def test_what_changed_opens_the_dish_it_names(week):
+    chai = week.query(MenuItem).filter_by(name="Masala Chai").one()
+    for day in range(7, 14):
+        paid_order(week, ist(2026, 12, day, 16), [(chai, 60)])
+    rows = of(shown(week, *WHY), "what_changed").data["lines"]
+    dish = ("trend", "sales", Scope("dish", "Masala Chai"), ("2026-12-14", "2026-12-20"), ("2026-12-07", "2026-12-13"))
+    assert opened(week, tap_in(rows, kind="dish")) == dish
+    assert next(r for r in rows if r["kind"] == "time")["tap"] is None
+
+
+def test_what_changed_uses_the_usual_periods(week):
+    (part,) = ready(week, block("what_changed"))
+    assert days(part.period) == ("2026-12-01", "2026-12-22")
+    assert days(part.compare_to) == ("2026-11-01", "2026-11-22")
+    assert part.scope == metrics.ALL
+
+
+def test_what_changed_on_its_own_gets_the_chart_before_it(week):
+    answer = shown(week, WHY[1])
+    assert types(answer) == ["trend", "what_changed", "ranking"]
+    assert answer.headline.startswith("Sales were")
+
+
+def test_what_changed_after_two_periods(week):
+    pair = block("compare", side_a=side(LAST_WEEK), side_b=side(dates("2026-12-07", "2026-12-13")))
+    answer = shown(week, pair, WHY[1])
+    assert types(answer) == ["compare", "what_changed"]
+    changed = show(week, answer.plan, change=Change(period=named("last_month")), now=NOW)
+    a, b = changed.plan.blocks
+    assert (a.side_a.period, a.side_b.period) == (b.period, b.compare_to)
+
+
+def test_what_changed_can_be_sent_back(week):
+    answer = shown(week, *WHY)
+    again = show(week, answer.plan, now=NOW)
+    assert [b.data for b in again.blocks] == [b.data for b in answer.blocks]
+
+
+@pytest.mark.parametrize(
+    ("change", "field", "value"),
+    [
+        ({"period": named("last_month")}, "period", ("2026-11-01", "2026-11-30")),
+        ({"period": named("last_month")}, "compare_to", ("2026-10-01", "2026-10-31")),
+        ({"compare_to": "four_weeks"}, "compare_to", ("2026-11-16", "2026-11-22")),
+        ({"scope": scope("beverages")}, "scope", Scope("beverages")),
+        ({"scope": scope("dish", "Masala Chai")}, "scope", Scope("dish", "Masala Chai")),
+        ({"measure": "quantity"}, "period", ("2026-12-14", "2026-12-20")),
+        ({"order": "falling"}, "period", ("2026-12-14", "2026-12-20")),
+    ],
+)
+def test_what_changed_follows_the_page(week, change, field, value):
+    page = shown(week, *WHY)
+    changed = show(week, page.plan, change=Change(**change), now=NOW)
+    assert types(changed) == ["trend", "what_changed", "ranking"]
+    chart, part, _ = prepare(week, changed.plan.blocks, NOW)
+    assert (part.period, part.compare_to, part.scope) == (chart.period, chart.compare_to, chart.scope)
+    got = getattr(part, field)
+    assert (got if field == "scope" else days(got)) == value
+
+
+def test_all_time_has_nothing_to_have_changed_from(week):
+    page = shown(week, *WHY)
+    changed = show(week, page.plan, change=Change(period=named("all_time")), now=NOW)
+    assert types(changed) == ["trend", "ranking"]
+
+
+def test_what_changed_wants_no_other_fields(db):
+    with pytest.raises(PlanError):
+        ready(db, block("what_changed", measure="sales"))

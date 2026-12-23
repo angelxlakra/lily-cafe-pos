@@ -16,6 +16,7 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy.orm import Session
 
 from app.ask import captions, metrics
+from app.ask.changes import what_changed
 from app.ask.entities import match_name
 from app.ask.metrics import ALL, Bucket, Group, Measure, Scope, Totals
 from app.ask.periods import (
@@ -55,6 +56,7 @@ _FIELDS: dict[str, tuple[set[str], set[str]]] = {
     "trend": ({"measure"}, {"scope", "period", "compare_to"}),
     "compare": ({"side_a", "side_b"}, {"measures"}),
     "ranking": ({"by", "order"}, {"scope", "period", "compare_to", "limit"}),
+    "what_changed": (set(), {"scope", "period", "compare_to"}),
 }
 
 
@@ -189,6 +191,12 @@ def _ranking(db: Session, block: BlockOut, now: datetime) -> ReadyBlock:
     )
 
 
+def _what_changed(db: Session, block: BlockOut, now: datetime) -> ReadyBlock:
+    against = block.compare_to or PreviousOut(kind="previous")
+    period, compare_to = _periods(block.model_copy(update={"compare_to": against}), now)
+    return ReadyBlock("what_changed", scope=_scope(db, block.scope), period=period, compare_to=compare_to)
+
+
 def _compare(db: Session, block: BlockOut, now: datetime) -> ReadyBlock:
     scopes = [_scope(db, side.scope) for side in (block.side_a, block.side_b)]
     (spec_a, a), (spec_b, b) = (_period(side.period, now) for side in (block.side_a, block.side_b))
@@ -208,7 +216,13 @@ def _compare(db: Session, block: BlockOut, now: datetime) -> ReadyBlock:
     return ReadyBlock("compare", measures=tuple(dict.fromkeys(measures)), sides=sides)
 
 
-_PREPARE = {"report": _report, "trend": _trend, "compare": _compare, "ranking": _ranking}
+_PREPARE = {
+    "report": _report,
+    "trend": _trend,
+    "compare": _compare,
+    "ranking": _ranking,
+    "what_changed": _what_changed,
+}
 
 
 def _limit(block: BlockOut) -> int:
@@ -323,6 +337,8 @@ def as_plan(block: ReadyBlock) -> BlockOut:
         fields |= {"measure": block.measures[0], "scope": _scope_out(block.scope)}
     elif block.type == "ranking":
         fields |= {"by": block.by, "order": block.order, "limit": block.limit, "scope": _scope_out(block.scope)}
+    elif block.type == "what_changed":
+        fields |= {"scope": _scope_out(block.scope)}
     else:
         a, b = (SideOut(scope=_scope_out(side.scope), period=_dates(side.period)) for side in block.sides)
         fields |= {"measures": list(block.measures), "side_a": a, "side_b": b}
@@ -399,6 +415,8 @@ def _title(block: ReadyBlock) -> str:
         return captions.subject(block.measures[0], block.scope)
     if block.type == "compare":
         return " and ".join(_side_labels(block.sides))
+    if block.type == "what_changed":
+        return "What changed"
     order = {"top": "Best selling", "bottom": "Least selling", "rising": "Rising", "falling": "Falling"}[block.order]
     title = f"{order} {'dishes' if block.by == 'dish' else 'categories'}"
     return title if block.scope == ALL else f"{title}, {captions.scope_name(block.scope)}"
@@ -604,7 +622,18 @@ def _run_ranking(db: Session, block: ReadyBlock, now: datetime) -> tuple[dict, s
     return data, captions.ranking(block.by, block.order, rows, unsold, block.period)
 
 
-_RUN = {"report": _run_report, "trend": _run_trend, "compare": _run_compare, "ranking": _run_ranking}
+def _run_what_changed(db: Session, block: ReadyBlock, now: datetime) -> tuple[dict, None]:
+    # Never the headline: a chart or a comparison always comes first.
+    return what_changed(db, block.period, block.compare_to, block.scope), None
+
+
+_RUN = {
+    "report": _run_report,
+    "trend": _run_trend,
+    "compare": _run_compare,
+    "ranking": _run_ranking,
+    "what_changed": _run_what_changed,
+}
 
 
 def _by_name(groups: list[Group]) -> dict[str, Totals]:
