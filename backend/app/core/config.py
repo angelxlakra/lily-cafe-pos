@@ -77,6 +77,8 @@ class Settings:
     # Ask — natural-language questions routed to fixed reports (app.ask).
     OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "")
     ASK_MODEL: str = os.getenv("ASK_MODEL", "gpt-5.6-luna")
+    # Recipe chat (app.recipe_chat): reads a typed recipe into ingredient lines. Same key as Ask.
+    RECIPE_MODEL: str = os.getenv("RECIPE_MODEL", "gpt-5.6-sol")
 
     # MCP server — lets the owner connect an AI assistant (ChatGPT, Gemini) to
     # read cafe analytics. Off unless a deployment opts in, because enabling it

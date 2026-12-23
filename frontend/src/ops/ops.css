@@ -1089,3 +1089,83 @@
   .mr-inv-ctl { width: 100%; }
   .mr-inv-ctl input { flex: 1 1 0; width: auto; }
 }
+
+/* Recipe chat */
+.ops .rc { max-width: 720px; display: grid; gap: 12px; padding-bottom: calc(96px + var(--admin-bar, 0px)); }
+.ops .rc:has(.rc-has-bar) { padding-bottom: 16px; }
+.ops .rc-sheet textarea { width: 100%; min-height: 110px; font: inherit; font-size: 16px; padding: 10px; color: var(--ops-fg); background: var(--ops-typed); border: 1px solid var(--ops-typed-line); border-radius: 6px; resize: vertical; }
+.ops .rc-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ops .rc-card { border: 1px solid var(--ops-rule); border-radius: 8px; padding: 12px; display: grid; gap: 10px; background: var(--ops-bar); }
+.ops .rc-card header { display: flex; gap: 8px; align-items: center; }
+.ops .rc-batch { display: grid; gap: 4px; font-size: 14px; color: var(--ops-muted); max-width: 260px; }
+.ops .rc-batch input, .ops .rc-amount input, .ops .rc-q input, .ops .rc-amount select, .ops .rc-q select { min-height: 44px; font-size: 16px; color: var(--ops-fg); background: var(--ops-typed); border: 1px solid var(--ops-typed-line); border-radius: 6px; padding: 0 8px; }
+.ops .rc-amount input { width: 80px; }
+.ops .rc-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+/* A line: what she wrote, then the item with its amount on one row; ✕ pinned top right so it never takes a row of its own. */
+.ops .rc-line { position: relative; border: 1px solid var(--ops-rule); border-radius: 6px; padding: 8px 52px 8px 10px; display: grid; gap: 6px; }
+.ops .rc-line.check { border-color: var(--ops-warn-line); background: var(--ops-warn-bg); }
+/* Waiting for her answer is not an error: amber, never red. */
+.ops .rc-line.ask, .ops .rc-line.open { border-color: var(--ops-warn-line); }
+.ops .rc-heard { font-size: 13px; color: var(--ops-muted); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.ops .rc-item { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ops .rc-item .rc-amount { margin-left: auto; }
+.ops .rc-x { position: absolute; top: 2px; right: 2px; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 22px; background: none; color: var(--ops-muted); cursor: pointer; }
+.ops .rc-x:hover { color: var(--ops-bad); }
+.ops .rc-x:focus-visible { outline: 2px solid var(--ops-strong); outline-offset: -2px; }
+.ops .rc-q { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.ops .rc-q p { flex-basis: 100%; margin: 0; }
+.ops .rc-new-open { display: inline-flex; align-items: center; gap: 6px; background: none; }
+.ops .rc-new { flex-basis: 100%; display: grid; gap: 8px; padding-top: 8px; border-top: 1px solid var(--ops-rule); }
+.ops .rc-new label { display: grid; gap: 4px; max-width: 320px; font-size: 14px; }
+.ops .rc-amount { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ops .rc-sum { display: grid; gap: 2px; font-variant-numeric: tabular-nums; }
+.ops .warn { color: var(--ops-tone-warn); margin: 0; }
+@media (max-width: 640px) { .ops .rc .chip { min-height: 44px; } }
+
+/* Recipe chat: the floating input, its button, and the "AI is working" overlay */
+.ops .rc-fab { position: fixed; right: 16px; bottom: calc(var(--admin-bar, 0px) + 16px); z-index: 30; min-height: 48px; padding: 0 20px; border-radius: 24px; border: 0; background: var(--ops-strong); color: var(--ops-bg); font: inherit; font-weight: 600; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28); cursor: pointer; }
+.ops .rc-sheet { position: fixed; right: 12px; left: 12px; bottom: calc(var(--admin-bar, 0px) + 12px); z-index: 40; display: grid; gap: 8px; padding: 12px; background: var(--ops-bar); border: 1px solid var(--ops-rule); border-radius: 12px; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.32); }
+.ops .rc-sheet-head { display: flex; align-items: center; justify-content: space-between; }
+@media (min-width: 768px) { .ops .rc-sheet { left: auto; width: 440px; right: 24px; bottom: 24px; } .ops .rc-fab { right: 24px; bottom: 24px; } }
+.ops .ai-working { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.35); }
+.ops .ai-working-box { display: flex; align-items: center; gap: 12px; padding: 16px 20px; background: var(--ops-bar); color: var(--ops-fg); border: 1px solid var(--ops-rule); border-radius: 12px; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.32); }
+.ops .ai-spinner { width: 22px; height: 22px; border-radius: 50%; border: 3px solid var(--ops-rule); border-top-color: var(--ops-strong); animation: ai-spin 0.9s linear infinite; }
+@keyframes ai-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ops .ai-spinner { animation-duration: 3s; } }
+
+/* Recipe chat: the strip of recipe cards, the one-line message, and a card's remove button */
+.ops .rc-strip { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+.ops .rc-strip::-webkit-scrollbar { display: none; }
+.ops .rc-tab { flex: none; display: grid; gap: 2px; text-align: left; min-height: 48px; padding: 6px 12px; font: inherit; color: var(--ops-fg); background: var(--ops-bar); border: 1px solid var(--ops-rule); border-radius: 10px; cursor: pointer; }
+.ops .rc-tab.on { border-color: var(--ops-strong); box-shadow: inset 0 0 0 1px var(--ops-strong); }
+.ops .rc-tab-name { font-weight: 600; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ops .rc-msg { margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--ops-pill); }
+.ops .rc-card header .rc-remove { margin-left: auto; }
+.ops .rc-count { font-size: 13px; }
+.ops .rc-kind { display: grid; gap: 4px; }
+.ops .rc-undo { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 4px 4px 4px 12px; border-radius: 8px; background: var(--ops-pill); }
+.ops .rc-confirm { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--ops-warn-line); border-radius: 6px; background: var(--ops-warn-bg); }
+.ops .rc-confirm ul, .ops .rc-diff ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.ops .rc-confirm .btn { justify-self: start; }
+.ops .r-replaces { margin: 12px 0 16px; max-width: 720px; }
+.ops .rc-diff { display: grid; gap: 6px; }
+.ops .rc-diff summary { cursor: pointer; min-height: 32px; }
+.ops .rc-recent { position: relative; padding-right: 48px; border: 1px solid var(--ops-rule); border-radius: 6px; }
+.ops .rc-recent-open { display: grid; gap: 2px; width: 100%; min-height: 56px; padding: 8px 10px; text-align: left; font: inherit; color: var(--ops-fg); background: none; border: 0; cursor: pointer; }
+
+/* The open card's bar: progress, cost per portion, Undo, and the two actions. Pinned above the admin bar on a phone;
+   a right-hand column on a wide screen. */
+.ops .rc-main { display: grid; gap: 10px; min-width: 0; }
+.ops .rc-bar { position: sticky; bottom: var(--admin-bar, 0px); z-index: 20; display: grid; gap: 6px; margin: 0 -12px -12px; padding: 8px 12px; background: var(--ops-bar); border-top: 1px solid var(--ops-rule); border-radius: 0 0 8px 8px; box-shadow: 0 -4px 12px rgba(44, 36, 32, 0.08); }
+.ops .rc-bar-sum { display: flex; column-gap: 8px; justify-content: space-between; align-items: baseline; flex-wrap: wrap; font-size: 13px; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.ops .rc-bar-sum b { font-size: 15px; }
+.ops .rc-bar-acts { display: grid; grid-template-columns: auto 1fr; gap: 8px; }
+.ops .rc-bar-acts .btn { min-height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+@media (min-width: 1100px) {
+  .ops .rc { max-width: 1080px; }
+  .ops .rc-has-bar { grid-template-columns: minmax(0, 1fr) 300px; column-gap: 20px; align-items: start; }
+  .ops .rc-has-bar .rc-bar { position: sticky; top: 16px; bottom: auto; margin: 0; border: 1px solid var(--ops-rule); border-radius: 8px; box-shadow: none; }
+  .ops .rc-bar-acts { grid-template-columns: 1fr; }
+  .ops .rc-bar-acts .btn:last-child { order: -1; }
+}
+.ops .ai-working-box .btn { margin-left: 4px; min-height: 44px; }
