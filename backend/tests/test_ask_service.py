@@ -10,7 +10,7 @@ import pytest
 
 from app.ask.periods import IST
 from app.ask.reports import REPORTS, Comparison
-from app.ask.router import RouterDecision
+from app.ask.router import AskPlan, RouterDecision
 from app.ask.service import ask
 from app.models.models import (
     Category,
@@ -302,11 +302,12 @@ def test_endpoint_reports_missing_configuration(client, owner_headers, monkeypat
 # ============================================================================
 
 
-def test_router_schema_is_strict_mode_safe():
+@pytest.mark.parametrize("model", [RouterDecision, AskPlan])
+def test_router_schema_is_strict_mode_safe(model):
     """OpenAI strict mode rejects `oneOf`; a discriminated union emits it."""
     from openai.lib._parsing._completions import type_to_response_format_param
 
-    param = type_to_response_format_param(RouterDecision)
+    param = type_to_response_format_param(model)
     assert param["json_schema"]["strict"] is True
 
     def walk(node):

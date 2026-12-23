@@ -15,7 +15,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.ask.entities import match_dish
+from app.ask.entities import match_name
 from app.crud import costing_crud
 from app.db.session import branch_of
 from app.models.costing_models import DishCosting
@@ -258,7 +258,7 @@ def _settle_subject(db: Session, subject: Subject, kind_hint: str | None) -> Non
         menu = {m.id: m for m in db.query(MenuItem).all()}
         chosen = menu.get(subject.menu_item_id) if subject.menu_item_id else None
         if chosen is None and subject.name:
-            match = match_dish(subject.name, [m.name for m in menu.values()])
+            match = match_name(subject.name, [m.name for m in menu.values()])
             by_name = {m.name: m for m in menu.values()}
             if match.is_resolved:
                 chosen = by_name[match.name]
@@ -286,7 +286,7 @@ def _settle_subject(db: Session, subject: Subject, kind_hint: str | None) -> Non
         if len(exact) == 1:
             chosen = exact[0]
         else:
-            match = match_dish(subject.name, [i.name for i in items.values()])
+            match = match_name(subject.name, [i.name for i in items.values()])
             by_name = {i.name: i for i in items.values()}
             subject.candidates = [_candidate(by_name[n]) for n in (match.candidates or ([match.name] if match.name else []))]
     if chosen:

@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.ask.captions import caption_for
-from app.ask.entities import match_dish
+from app.ask.entities import match_name
 from app.ask.periods import NamedSpec, PeriodError, ResolvedPeriod, resolve, today_ist
 from app.ask.reports import REPORTS, Report, ReportContext
 from app.ask.router import Router, RouterDecision, to_period_spec
@@ -136,7 +136,7 @@ def _resolve_dish(db: Session, wanted: str | None) -> str | AskResponse:
         return AskResponse(kind="clarify", message="Which dish would you like to see?")
 
     menu = [name for (name,) in db.query(MenuItem.name).all()]
-    match = match_dish(wanted, menu)
+    match = match_name(wanted, menu)
     if match.is_resolved:
         return match.name
     if match.is_ambiguous:

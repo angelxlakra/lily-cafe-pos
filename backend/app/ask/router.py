@@ -11,6 +11,7 @@ from typing import Literal, Protocol
 
 from pydantic import BaseModel, Field, TypeAdapter
 
+from app.ask.metrics import Measure
 from app.ask.periods import NamedPeriod, Period
 from app.ask.reports import REPORT_IDS, Comparison, catalogue_for_prompt
 
@@ -64,6 +65,52 @@ class RouterDecision(BaseModel):
     # clarify: the question to put to the owner. unsupported: what cannot
     # be done and which report is closest. Never contains figures.
     message: str | None
+
+
+class PreviousOut(BaseModel):
+    """The stretch of the same kind just before, worked out in code."""
+
+    kind: Literal["previous"]
+
+
+class ScopeOut(BaseModel):
+    kind: Literal["all", "food", "beverages", "category", "dish"]
+    name: str | None
+
+
+class SideOut(BaseModel):
+    scope: ScopeOut
+    period: PeriodOut | None
+
+
+BlockReportId = Literal[tuple(i for i in REPORT_IDS if i != "compare_periods")]
+
+
+class BlockOut(BaseModel):
+    """One block of an answer. Flat, with unused fields null, because strict
+    mode may limit nested unions; blocks.check_shape rejects stray fields."""
+
+    type: Literal["report", "trend", "compare", "ranking"]
+    report: BlockReportId | None
+    dish: str | None
+    limit: int | None
+    measure: Measure | None
+    measures: list[Measure] | None
+    scope: ScopeOut | None
+    period: PeriodOut | None
+    compare_to: PeriodOut | PreviousOut | None
+    side_a: SideOut | None
+    side_b: SideOut | None
+    by: Literal["dish", "category"] | None
+    order: Literal["top", "bottom", "rising", "falling"] | None
+
+
+class AskPlan(BaseModel):
+    action: Literal["answer", "clarify", "unsupported"]
+    blocks: list[BlockOut]
+    # clarify: the question to put to the owner. unsupported: what can't be done.
+    message: str | None
+    closest: list[BlockOut]
 
 
 _period_adapter = TypeAdapter(Period)
