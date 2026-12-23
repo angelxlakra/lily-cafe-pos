@@ -401,12 +401,13 @@ def two_scopes(measure: Measure, a: tuple[Scope, ResolvedPeriod, float], b: tupl
     names = [scope_name(scope) + ("" if same_days else during(period.label)) for scope, period, _ in (a, b)]
     when = during(a[1].label) if same_days else ""
     values = [amount(measure, value) for *_, value in (a, b)]
+    running = any(p.label.startswith("Today") or "so far" in p.label for _, p, _ in (a, b))
     if not a[2] and not b[2]:
         return f"Neither {names[0]} nor {names[1]} sold{when}."
     if values[0] == values[1]:
-        return f"{names[0]} and {names[1]} are level at {values[0]}{when}."
+        return f"{names[0]} and {names[1]} {'are' if running else 'were'} level at {values[0]}{when}."
     ahead = 0 if a[2] > b[2] else 1
-    return f"{names[ahead]} is ahead of {names[1 - ahead]}: {values[ahead]} against {values[1 - ahead]}{when}."
+    return f"{names[ahead]} {'is' if running else 'was'} ahead of {names[1 - ahead]}: {values[ahead]} against {values[1 - ahead]}{when}."
 
 
 def highest(size: str, start: date, value: str) -> str:

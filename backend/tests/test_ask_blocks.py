@@ -342,11 +342,11 @@ def test_open_orders_are_mentioned_not_counted(db, unit):
 
 def test_one_block_has_a_caption_and_several_have_a_headline(db, unit):
     sell(db, ist(2026, 12, 15), unit, 100)
-    ranking = block("ranking", by="dish", order="top", period=LAST_WEEK)
-    alone = answer(db, ranking)
+    versus = block("compare", side_a=side(LAST_WEEK), side_b=side(named("this_week")))
+    alone = answer(db, versus)
     assert alone.headline is None
     assert alone.blocks[0].caption
-    several = answer(db, ranking, block("trend", measure="sales", period=LAST_WEEK))
+    several = answer(db, versus, block("trend", measure="orders", period=LAST_WEEK))
     assert several.headline == alone.blocks[0].caption
     assert [b.caption for b in several.blocks] == [None, None]
 
@@ -439,7 +439,7 @@ def test_a_different_dish_and_a_different_month_are_both_named(db):
     found = only(
         db, block("compare", side_a=side(month(10), "dish", "Chai"), side_b=side(month(11), "dish", "Coffee"))
     )
-    assert found.caption == "Chai in October 2026 is ahead of Coffee in November 2026: ₹50 against ₹20."
+    assert found.caption == "Chai in October 2026 was ahead of Coffee in November 2026: ₹50 against ₹20."
     assert found.data["sides"] == ["Chai, October 2026", "Coffee, November 2026"]
 
 
@@ -525,3 +525,28 @@ def test_the_next_morning_still_says_by_the_same_point(db, unit):
     first = answer(db, block("trend", measure="sales", compare_to=PREVIOUS))
     tomorrow = only(db, first.plan.blocks[0], now=ist(2026, 12, 23, 9))
     assert tomorrow.caption == "Sales were ₹200, up 100% on the month before by the same point."
+
+
+def test_a_trend_says_how_far_it_moved(db):
+    chai = make_dish(db, "Chai", "Tea", price_paise=2000)
+    sell(db, ist(2026, 12, 15, 10), chai, 9)
+    sell(db, ist(2026, 12, 8, 10), chai, 5)
+    trend = block("trend", measure="sales", period=LAST_WEEK, compare_to=PREVIOUS)
+    assert only(db, trend).data["change_pct"] == 80.0
+    # Nothing before, or nothing to compare with: no percentage.
+    assert only(db, block("trend", measure="sales", period=LAST_WEEK)).data["change_pct"] is None
+
+
+@pytest.mark.parametrize(
+    ("period", "said"),
+    [
+        (on("2026-12-15"), "Chai was ahead of Coffee: ₹90 against ₹20 on Tue 15 Dec 2026."),
+        (named("this_month"), "Chai is ahead of Coffee: ₹90 against ₹20 so far in December."),
+    ],
+)
+def test_a_finished_period_is_in_the_past(db, period, said):
+    chai, coffee = (make_dish(db, name, "Drinks", price_paise=1000) for name in ("Chai", "Coffee"))
+    sell(db, ist(2026, 12, 15, 10), chai, 9)
+    sell(db, ist(2026, 12, 15, 10), coffee, 2)
+    chosen = block("compare", side_a=side(period, "dish", "Chai"), side_b=side(period, "dish", "Coffee"))
+    assert only(db, chosen).caption == said

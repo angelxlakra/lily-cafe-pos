@@ -279,6 +279,14 @@ The payment modal's Remaining tile counts down as payments are added. When it la
 - **One measure per axis.** Rupees and units don't share a scale; use a second chart instead.
 - **Colours are read from tokens at runtime** through `useChartTheme`, never branched on the theme inside a component.
 
+### Ask page
+A scrapbook page, not a chat: one answer fills the page, and a tap or a question turns to the next. These pieces belong to this page only (`.ask-*` in `index.css`):
+- **Decoration:** a drawn Lily Leaf underline below the title, a cup on the opening page and on "can't answer" pages, and the day's sales on a slightly tilted note held with tape. Answers themselves carry only the underline.
+- **Pills** say what the page is about (days, dish) and open a sheet to change it. Either/or choices stay visible worded toggles.
+- **Bars are buttons**, not Recharts, because each one opens its day. The earlier period sits behind in Neutral Border. Above 7 bars, a tap picks the bar and a full-size row below opens it.
+- **Rows** are at least 56px: name, figure, arrow.
+- **Errors** appear beside the question box, in view at any scroll position. The page and the typed words stay.
+
 ### Badges
 Pill-shaped, 12px weight 600, with semantic tints for order and payment status.
 

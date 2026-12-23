@@ -281,12 +281,22 @@ def _between(start: date, end: date) -> DayOut | RangeOut:
 
 
 # ----------------------------------------------------------------------
-# The dish list, and what each part opens
+# What a page adds to the plan, and what each part opens
 # ----------------------------------------------------------------------
 
 
-def add_dish_list(db: Session, blocks: list[ReadyBlock]) -> list[ReadyBlock]:
-    """A sales answer always has dishes to open: all of them, or the rest of the category for one dish."""
+def add_other_half(db: Session, blocks: list[ReadyBlock]) -> list[ReadyBlock]:
+    """A sales chart gets the dishes behind it (the rest of its category, for one dish), and a list gets its chart."""
+    if len(blocks) == 1 and blocks[0].type == "ranking":
+        (listed,) = blocks
+        chart = ReadyBlock(
+            "trend",
+            measures=(Measure.SALES,),
+            scope=listed.scope,
+            period=listed.period,
+            compare_to=listed.compare_to,
+        )
+        return [listed, chart]
     trends = [b for b in blocks if b.type == "trend" and b.measures[0] is Measure.SALES]
     if len(trends) != 1 or len(blocks) >= MAX_BLOCKS or any(b.type == "ranking" for b in blocks):
         return blocks

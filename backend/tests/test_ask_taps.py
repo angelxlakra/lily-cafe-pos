@@ -304,6 +304,17 @@ def test_dish_list_added_once(db):
     assert [b.type for b in shown(db, *per_dish).blocks] == ["compare", "trend", "trend"]
 
 
+def test_a_list_on_its_own_gets_the_chart_after_it(db):
+    page = shown(db, block("ranking", by="dish", order="rising", scope=scope("beverages"), compare_to=PREVIOUS))
+    assert [b.type for b in page.blocks] == ["ranking", "trend"]
+    listed, chart = page.plan.blocks
+    assert (chart.measure, chart.scope, chart.period, chart.compare_to) == (
+        "sales", listed.scope, listed.period, listed.compare_to,
+    )
+    assert page.title == "Rising dishes in Beverages, December so far"
+    assert page.headline.startswith("Masala Chai rose")
+
+
 @pytest.mark.parametrize(
     ("item", "title"),
     [

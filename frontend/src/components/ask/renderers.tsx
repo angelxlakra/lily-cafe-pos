@@ -2,7 +2,7 @@
 // backend returns for that report and draws it; nothing here computes a
 // figure, it only lays out what it was given.
 
-import React from 'react';
+import type React from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, XAxis, YAxis } from 'recharts';
 
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '../ui/chart';
@@ -253,56 +253,6 @@ export const VegVsNonVeg = ({ data }: { data: Data }) => pairSplit(data, ['veget
 export const BeverageVsFood = ({ data }: { data: Data }) => pairSplit(data, ['food', 'Food'], ['beverages', 'Beverages']);
 
 // ----------------------------------------------------------------------
-// Comparison
-// ----------------------------------------------------------------------
-
-export function ComparePeriods({ data }: { data: Data }) {
-  const cur: Data = data.current ?? {};
-  const prev: Data = data.previous ?? {};
-  const change: Data = data.change ?? {};
-  const rows: Array<[string, string, string, string, (v: number) => string]> = [
-    ['Revenue', 'revenue_rupees', 'revenue_change_rupees', 'revenue_change_percentage', (v) => inr(v)],
-    ['Orders', 'orders', 'orders_change', 'orders_change_percentage', (v) => num(v)],
-    ['Avg order', 'avg_order_value_rupees', 'aov_change_rupees', 'aov_change_percentage', (v) => inr(v)],
-  ];
-  return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-[1fr_auto_auto] gap-x-4 gap-y-2 text-sm items-baseline">
-        <div />
-        <div className="text-xs uppercase tracking-wide text-neutral-text-muted text-right">{prettyPeriod(cur.period) ?? 'Now'}</div>
-        <div className="text-xs uppercase tracking-wide text-neutral-text-muted text-right">{prettyPeriod(prev.period) ?? 'Before'}</div>
-        {rows.map(([label, key, deltaKey, pctKey, fmt]) => {
-          const delta = change[deltaKey] as number | undefined;
-          const tone = delta === undefined || delta === 0 ? 'muted' : delta > 0 ? 'up' : 'down';
-          return (
-            <React.Fragment key={key}>
-              <div>
-                <div className="text-neutral-text-body">{label}</div>
-                <div
-                  className={
-                    tone === 'up' ? 'text-xs text-success' : tone === 'down' ? 'text-xs text-error' : 'text-xs text-neutral-text-muted'
-                  }
-                >
-                  {delta === undefined ? '' : `${delta > 0 ? '▲' : delta < 0 ? '▼' : '•'} ${fmt(Math.abs(delta))}${prev[key] ? ` (${pct(Math.abs(change[pctKey] ?? 0), 1)})` : ''}`}
-                </div>
-              </div>
-              <div className="text-right font-semibold tabular-nums text-neutral-text-dark">{fmt(cur[key] ?? 0)}</div>
-              <div className="text-right tabular-nums text-neutral-text-light">{fmt(prev[key] ?? 0)}</div>
-            </React.Fragment>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-/** "Week of 2026-09-14" → "Week of 14 Sep": the tool's labels carry ISO dates. */
-function prettyPeriod(label: unknown): string | undefined {
-  if (typeof label !== 'string') return undefined;
-  return label.replace(/\d{4}-\d{2}-\d{2}/g, (iso) => shortDay(iso));
-}
-
-// ----------------------------------------------------------------------
 // One dish
 // ----------------------------------------------------------------------
 
@@ -547,7 +497,6 @@ const RENDERERS: Record<string, React.ComponentType<{ data: Data }>> = {
   parcel_vs_dinein: ParcelVsDineIn,
   veg_vs_nonveg: VegVsNonVeg,
   beverage_vs_food: BeverageVsFood,
-  compare_periods: ComparePeriods,
   inventory_status: InventoryStatus,
   cash_counter: CashCounter,
 };

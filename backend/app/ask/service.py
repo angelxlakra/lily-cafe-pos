@@ -20,7 +20,7 @@ from app.ask.taps import (
     Change,
     Controls,
     Tap,
-    add_dish_list,
+    add_other_half,
     add_taps,
     apply_change,
     controls,
@@ -100,7 +100,7 @@ def _answer(
             return _reply("clarify", "Please refresh the page to see this answer.", None)
         return _single_report(run_block(db, ready[0], now), make_plan(as_plan(ready[0])))
 
-    ready = add_dish_list(db, ready)
+    ready = add_other_half(db, ready)
     answers = [run_block(db, block, now) for block in ready]
     for block, answer in zip(ready, answers, strict=True):
         add_taps(block, answer, now)

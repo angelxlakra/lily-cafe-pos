@@ -452,6 +452,7 @@ def _run_trend(db: Session, block: ReadyBlock, now: datetime) -> tuple[dict, str
         "points": [_point(block, size, buckets, before, n) for n in range(max(len(buckets), len(before)))],
         "total": value,
         "previous_total": total_before.value(measure) if earlier else None,
+        "change_pct": _row(measure, value, total_before.value(measure))["change_pct"] if earlier else None,
         # Sales are orders times the average order, so either can explain a change.
         "adds_up": {"now": _adds_up(total), "before": _adds_up(total_before)}
         if earlier and measure is Measure.SALES and scope == ALL
