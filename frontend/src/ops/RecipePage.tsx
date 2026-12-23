@@ -1,6 +1,6 @@
 import { useUnsavedChanges, useWarnIfEdited } from '../hooks/useUnsavedChanges';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { inventoryKeys, useInventoryItems, useUpdateItem } from '../hooks/useInventory';
 import { inventoryApi } from '../api/inventory';
@@ -36,6 +36,13 @@ const MODE_LABEL: Record<OverheadMode, string> = { percent: 'percent of raw mate
 let keyCounter = 0;
 const newKey = () => `l${++keyCounter}`;
 
+/** Lines handed over from the recipe chat: not saved yet, shown as ordinary editable rows. */
+export interface ChatHandOff {
+  lines: { item_id: number; quantity: number; unit: string }[];
+  batch: number | null;
+  back: string;
+}
+
 const isPresence = (item?: InventoryItem) => item?.count_mode === 'presence';
 
 /** A non-negative number as typed (0 is fine for an overhead), or null. */
@@ -69,6 +76,7 @@ export default function RecipePage({ kind }: { kind: 'dish' | 'made' }) {
   // is_active=false means "don't filter": a saved recipe can still hold a retired item.
   const items = useInventoryItems({ is_active: false });
   const defaults = useCostingDefaults();
+  const chat = (useLocation().state as { chat?: ChatHandOff } | null)?.chat;
 
   if (!Number.isFinite(subjectId)) return <p>That recipe doesn't exist.</p>;
   if (recipeQuery.isError || overview.isError || items.isError) return <p className="err">{describeApiError(recipeQuery.error ?? overview.error ?? items.error)}</p>;
@@ -90,6 +98,7 @@ export default function RecipePage({ kind }: { kind: 'dish' | 'made' }) {
       items={items.data.items}
       overviewRows={overview.data.rows}
       defaults={defaults.data}
+      chat={chat}
     />
   );
 }
@@ -104,18 +113,26 @@ interface EditorProps {
   items: InventoryItem[];
   overviewRows: OverviewRow[];
   defaults: Record<OverheadKind, OverheadOverride>;
+  chat?: ChatHandOff;
 }
 
-function Editor({ kind, subjectId, name, recipe, sellingPrice, items, overviewRows, defaults }: EditorProps) {
+function Editor({ kind, subjectId, name, recipe, sellingPrice, items, overviewRows, defaults, chat }: EditorProps) {
   const isMade = kind === 'made';
   const { isOwner } = useAuth();
   const byId = useMemo(() => new Map(items.map(i => [i.id, i])), [items]);
   const madeIds = useMemo(() => new Set(overviewRows.filter(r => r.kind === 'made').map(r => r.inventory_item_id)), [overviewRows]);
   const ownItem = byId.get(subjectId);
 
-  const [lines, setLines] = useState<Line[]>(() =>
-    (recipe?.ingredients ?? []).map(i => ({ key: newKey(), itemId: i.inventory_item_id, quantity: String(Number(i.quantity)), unit: i.unit })));
+  const [lines, setLines] = useState<Line[]>(() => chat
+    ? chat.lines.map(l => ({ key: newKey(), itemId: l.item_id, quantity: String(l.quantity), unit: l.unit }))
+    : (recipe?.ingredients ?? []).map(i => ({ key: newKey(), itemId: i.inventory_item_id, quantity: String(Number(i.quantity)), unit: i.unit })));
+  // Handed over from the recipe chat and not saved yet: leaving asks first, until it is saved here.
+  const [fromChat, setFromChat] = useState(!!chat);
+  useUnsavedChanges(fromChat);
   const [yieldText, setYieldText] = useState(() => {
+    // No batch said in the chat: the recipe on file keeps its own.
+    if (chat?.batch != null) return String(chat.batch);
+    if (chat && !recipe) return '';
     if (!recipe) return isMade ? '' : '1';
     const saved = Number(recipe.yield_units);
     if (!isMade) return String(saved);
@@ -255,13 +272,28 @@ function Editor({ kind, subjectId, name, recipe, sellingPrice, items, overviewRo
   };
   const patchLine = (key: string, patch: Partial<Line>) => setLines(current => current.map(l => (l.key === key ? { ...l, ...patch } : l)));
 
+  // A hand-off starts from the chat's lines, so say what saving it would do to the recipe already on file.
+  const onFile = (chat && fromChat ? recipe?.ingredients ?? [] : []).map(i => ({ ...i, name: byId.get(i.inventory_item_id)?.name ?? 'an item' }));
+  const takenOut = onFile.filter(i => !lines.some(l => l.itemId === i.inventory_item_id));
+  const amountChanges = onFile.flatMap(i => {
+    const l = lines.find(x => x.itemId === i.inventory_item_id);
+    if (!l || isPresence(byId.get(l.itemId)) || (parseQuantity(l.quantity) === Number(i.quantity) && l.unit === i.unit)) return [];
+    return [`${i.name} ${Number(i.quantity)} ${i.unit} → ${l.quantity || '?'} ${l.unit}`];
+  });
+  // Only when the chat named a batch: without one the saved batch is kept.
+  if (recipe && chat?.batch != null && fromChat && parseQuantity(yieldText) !== Number(recipe.yield_units)) {
+    amountChanges.unshift(`batch makes ${Number(recipe.yield_units)} → ${yieldText || '?'}`);
+  }
+  const keepOnFile = () => setLines(current => [...current, ...takenOut.map(i => ({ key: newKey(), itemId: i.inventory_item_id, quantity: String(Number(i.quantity)), unit: i.unit }))]);
+  const [confirmReplace, setConfirmReplace] = useState(false);
+
   // The rows as typed, not the payload: a row still missing its amount counts too.
   const markSaved = useWarnIfEdited([lines.map(l => [l.itemId, l.quantity, l.unit]), yieldText, overheads]);
   const onSave = () => {
     if (!payload) return;
     save.mutate(
       { id: savedId, data: { ...payload, history_note: historyNote.trim() || null } },
-      { onSuccess: saved => { markSaved(); setSavedId(saved.id); setHistoryNote(''); toast.success('Saved'); }, onError: error => toast.error(describeApiError(error)) },
+      { onSuccess: saved => { markSaved(); setFromChat(false); setSavedId(saved.id); setHistoryNote(''); toast.success('Saved'); }, onError: error => toast.error(describeApiError(error)) },
     );
   };
 
@@ -307,6 +339,24 @@ function Editor({ kind, subjectId, name, recipe, sellingPrice, items, overviewRo
     <div>
       <p className="muted"><Link to="/admin/ops/recipes">← Recipes</Link></p>
       <h1>{name} {isMade && <span className="pill made">made here</span>}</h1>
+      {chat && fromChat && (
+        <p className="warn">
+          These ingredients came from the recipe chat and are not saved yet. Check them, then Save.{' '}
+          <Link to={chat.back}>Back to the recipe chat</Link>
+        </p>
+      )}
+      {(takenOut.length > 0 || amountChanges.length > 0) && (
+        <div className="rc-confirm r-replaces" role="status">
+          <b>{name} already has a saved recipe. Saving replaces it.</b>
+          {amountChanges.length > 0 && <span>Changes: {amountChanges.join(', ')}</span>}
+          {takenOut.length > 0 && (
+            <>
+              <span>Takes out: {takenOut.map(i => `${i.name} ${Number(i.quantity)} ${i.unit}`).join(', ')}</span>
+              <button type="button" className="btn ghost" onClick={keepOnFile}>{takenOut.length === 1 ? `Keep ${takenOut[0].name}` : `Keep these ${takenOut.length}`}</button>
+            </>
+          )}
+        </div>
+      )}
 
       {/* Wide screens: ingredients on the left, summary and charges on the right. Narrow: summary, ingredients, charges. */}
       <div className="recipe-grid">
@@ -567,7 +617,7 @@ function Editor({ kind, subjectId, name, recipe, sellingPrice, items, overviewRo
           className="r-note-input" type="text" maxLength={300} value={historyNote} onChange={e => setHistoryNote(e.target.value)}
           placeholder="Why? (optional, shown in the price history)" aria-label="Note for the price history"
         />
-        <button type="button" className="btn" onClick={onSave} disabled={!payload || incomplete > 0 || save.isPending || preview.isError}>
+        <button type="button" className="btn" onClick={() => (takenOut.length > 0 ? setConfirmReplace(true) : onSave())} disabled={!payload || incomplete > 0 || save.isPending || preview.isError}>
           {save.isPending ? 'Saving…' : 'Save recipe'}
         </button>
         {incomplete > 0 && <span className="muted">Some rows need an amount first.</span>}
@@ -582,6 +632,15 @@ function Editor({ kind, subjectId, name, recipe, sellingPrice, items, overviewRo
       </div>
       </div>
       {savedId !== null && <PriceHistory kind={kind} subjectId={subjectId} />}
+      <OpsConfirm
+        open={confirmReplace}
+        title={`Replace the saved recipe for ${name}?`}
+        message={`This takes out ${takenOut.map(i => i.name).join(', ')}.`}
+        confirmText="Replace recipe"
+        cancelText="Go back"
+        onClose={() => setConfirmReplace(false)}
+        onConfirm={() => { setConfirmReplace(false); onSave(); }}
+      />
       <OpsConfirm
         open={confirmDelete}
         title={`Delete the recipe for ${name}?`}

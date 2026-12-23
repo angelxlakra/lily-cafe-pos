@@ -155,6 +155,7 @@ export default function RecipesListPage() {
             </button>
           ))}
         </div>
+        <Link className="btn" to="/admin/ops/recipes/chat">Recipe chat</Link>
         <NewRecipeMenu rows={overview.data.rows} />
       </div>
       <div className="ops-wrap">
