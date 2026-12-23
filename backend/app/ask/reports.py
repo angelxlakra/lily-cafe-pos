@@ -220,7 +220,7 @@ _ALL: list[Report] = [
     Report(
         id="parcel_vs_dinein",
         title="Parcel vs dine-in",
-        description="Takeaway (parcel) versus dine-in: orders, revenue, average order value, share.",
+        description="Takeaway (parcel) versus dine-in: orders, sales before GST, average order value, share.",
         run=_ranged("get_parcel_vs_dinein", tools.get_parcel_vs_dinein_tool),
         default_period=NamedPeriod.THIS_MONTH,
     ),

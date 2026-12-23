@@ -99,6 +99,10 @@ and deployed.
 
 ### Fixed
 
+- "Today vs yesterday", week and month comparisons use IST days and stop both
+  sides at the same point; a shorter last month no longer runs into this one
+- Dine-in sales are counted from dine-in items before GST, like parcel, instead
+  of being whatever was left of the GST-inclusive total
 - Decimal payment deadlock in the payment modal
 - Dark mode text and background visibility across analytics components
 - Text overlap in the active orders table header
