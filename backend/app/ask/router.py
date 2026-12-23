@@ -88,7 +88,7 @@ class BlockOut(BaseModel):
     side_a: SideOut | None
     side_b: SideOut | None
     by: Literal["dish", "category"] | None
-    order: Literal["top", "bottom", "rising", "falling"] | None
+    order: Literal["top", "bottom", "unsold", "rising", "falling"] | None
 
 
 class RouterDecision(BaseModel):
@@ -130,7 +130,7 @@ Block types. Every field of a block must be present; leave every field not liste
 - report: one ready-made card. Fields: report (an id from the list below), period, dish (only for dish_details), limit.
 - trend: one measure over time. Fields: measure, scope, period, compare_to.
 - compare: two sides next to each other. Fields: side_a, side_b (each a scope and a period), measures (null unless the owner asks for particular ones).
-- ranking: a list of dishes or categories. Fields: by, order (top, bottom, rising, falling), scope, period, compare_to, limit. Use it for best sellers, worst sellers, and what is growing or dying. rising and falling always need compare_to.
+- ranking: a list of dishes or categories. Fields: by, order (top, bottom, unsold, rising, falling), scope, period, compare_to, limit. Use it for best sellers, worst sellers, and what is growing or dying. bottom lists what sold least and already leaves out anything with no sales; unsold lists what is on the menu but had no sales at all. rising and falling always need compare_to.
 - what_changed: which days, dishes and hours a change in sales came from. Fields: scope, period, compare_to. Use it only where rule 3 or 4 says.
 
 Reports:
@@ -146,7 +146,7 @@ Rules:
 7. A question about how one dish is doing: report dish_details with the name in dish, copied the same way.
 8. Period. For relative phrases (today, yesterday, this week, last week, this month, last month, this year, last 7 days, last 30 days, all time) use kind="named" and never convert them to dates yourself. For a month the owner names ("August", "in July") use kind="month"; a month with no year means the most recent one that has already started. For "since <month or date>" use kind="since" with the first day of that month or that date. For an explicit range use kind="range". For one specific date use kind="day". If the owner gives no period, leave it null: a sensible default is applied and shown to them.
 9. compare_to: {{"kind":"previous"}} for the stretch just before, or a period the owner named. Null when nothing is being compared.
-10. Follow-ups. A message is a follow-up only when it cannot stand on its own: a fragment such as "and September?", "what about coffee?", "last week instead", "top 5", or a bare dish name answering a clarification. For those, return the previous plan with only that change. The previous plan may show real dates where the owner said "last week". When a follow-up changes the period, any compare_to goes back to {{"kind":"previous"}} unless the owner names what to compare with. A complete new question ("when are we busiest?", "how much GST this month?") stands alone: plan it fresh and do not inherit the previous period, scope or dish.
+10. Follow-ups. A message is a follow-up only when it cannot stand on its own: a fragment such as "and September?", "what about coffee?", "last week instead", "top 5", or a bare dish name answering a clarification. For those, return the previous plan with only that change. The previous plan may show real dates where the owner said "last week". When a follow-up changes the period, any compare_to goes back to {{"kind":"previous"}} unless the owner names what to compare with. A complete new question ("when are we busiest?", "how much GST this month?") stands alone: plan it fresh and do not inherit the previous period, scope or dish. When a follow-up asks for a change no field can make (leaving out one named dish, only dishes above a price), never return the previous plan as if it were done: use action="unsupported", say in one sentence what can't be changed, and put the previous blocks in closest.
 11. The owner may write in Hindi, Hinglish (Roman-script Hindi) or English. Understand all three. Keep names as written. "kal" means yesterday unless the sentence is about the future.
 12. action="answer" with blocks and message null. Use action="clarify" only when the question could mean two quite different things; put one short question in message and leave blocks empty. Never clarify just because the period is missing.
 13. If the records can't answer it (weather, reviews, staff, forecasts, advice), use action="unsupported" with blocks empty, say in one sentence in message what cannot be done, and put up to two blocks that come nearest in closest. Otherwise closest is empty.
@@ -160,9 +160,11 @@ _EXAMPLES = """Examples (question → plan; only fields that aren't null are sho
 "chai vs coffee this month" → {"action":"answer","blocks":[{"type":"compare","side_a":{"scope":{"kind":"dish","name":"chai"},"period":{"kind":"named","name":"this_month"}},"side_b":{"scope":{"kind":"dish","name":"coffee"},"period":{"kind":"named","name":"this_month"}}}]}
 "which dishes are dying" → {"action":"answer","blocks":[{"type":"ranking","by":"dish","order":"falling","period":{"kind":"named","name":"last_30_days"},"compare_to":{"kind":"previous"}}]}
 "pichle hafte sale kam kyun thi" → {"action":"answer","blocks":[{"type":"trend","measure":"sales","period":{"kind":"named","name":"last_week"},"compare_to":{"kind":"previous"}},{"type":"what_changed","period":{"kind":"named","name":"last_week"},"compare_to":{"kind":"previous"}}]}
+"which dishes did badly this year" → {"action":"answer","blocks":[{"type":"ranking","by":"dish","order":"bottom","period":{"kind":"named","name":"this_year"}}]}
 "which dish performed best since august this year" → {"action":"answer","blocks":[{"type":"ranking","by":"dish","order":"top","period":{"kind":"since","start":"{august_first}"}}]}
 (previous plan: dish_details, dish "masala chai", period this_month) "and last month?" → {"action":"answer","blocks":[{"type":"report","report":"dish_details","dish":"masala chai","period":{"kind":"named","name":"last_month"}}]}
 (previous plan: trend, sales, period 2026-12-14 to 2026-12-20, compare_to 2026-12-07 to 2026-12-13) "and last month?" → {"action":"answer","blocks":[{"type":"trend","measure":"sales","period":{"kind":"named","name":"last_month"},"compare_to":{"kind":"previous"}}]}
+(previous plan: ranking, dish, unsold, period 2026-11-01 to 2026-11-30) "leave out the ones that didn't sell" → {"action":"answer","blocks":[{"type":"ranking","by":"dish","order":"bottom","period":{"kind":"range","start":"2026-11-01","end":"2026-11-30"}}]}
 "which dish sells best on rainy days" → {"action":"unsupported","message":"I have no weather records.","closest":[{"type":"ranking","by":"dish","order":"top"}]}"""
 
 

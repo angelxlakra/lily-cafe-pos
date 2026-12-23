@@ -12,6 +12,8 @@ export type PeriodOut =
   | { kind: 'since'; start: string }
   | { kind: 'day'; date: string };
 
+export type Order = 'top' | 'bottom' | 'unsold' | 'rising' | 'falling';
+
 export type Measure = 'sales' | 'orders' | 'quantity' | 'average_order';
 
 export interface Scope {
@@ -38,7 +40,7 @@ export interface PlanBlock {
   side_a: Side | null;
   side_b: Side | null;
   by: 'dish' | 'category' | null;
-  order: 'top' | 'bottom' | 'rising' | 'falling' | null;
+  order: Order | null;
 }
 
 /** What an answer was made from. Sent back to follow it up, open it or change it. */
@@ -61,7 +63,7 @@ export interface Controls {
   sides: [Scope, Scope] | null;
   measure: 'sales' | 'quantity' | null;
   compare_to: 'previous' | 'four_weeks' | null;
-  order: 'top' | 'rising' | 'falling' | null;
+  order: Order | null;
 }
 
 /** Exactly one of these. */
@@ -72,7 +74,7 @@ export type Change =
   | { side_b: Scope }
   | { measure: 'sales' | 'quantity' }
   | { compare_to: 'previous' | 'four_weeks' }
-  | { order: 'top' | 'rising' | 'falling' };
+  | { order: Order };
 
 export type Unit = 'rupees' | 'count';
 
@@ -131,7 +133,7 @@ export interface RankingRow {
 
 export interface RankingData {
   by: 'dish' | 'category';
-  order: 'top' | 'bottom' | 'rising' | 'falling';
+  order: Order;
   basis: string;
   rows: RankingRow[];
   notes: string[];

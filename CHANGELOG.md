@@ -131,6 +131,13 @@ and deployed.
   capitals or category. Two brands of the same thing are still two items, and "Add item"
   has a Brand box. Adding a retired item's name now says to restore it
 - Adding an item with a cost of 0 no longer shows an error after saving it
+- When the AI key has expired or run out of credit, Ask and Recipe chat say so, instead
+  of blaming the Wi-Fi or asking to try again
+- Ask's least sold list no longer fills up with dishes that never sold or are off the menu.
+  Dishes on the menu with no sales have their own list, “Didn't sell”, one tap away
+- When a follow-up asks for a change Ask can't make, it says so instead of showing the
+  same answer again
+- A typed Ask question that stalls is tried again instead of leaving the page waiting
 
 ---
 

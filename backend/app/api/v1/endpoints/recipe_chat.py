@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app import schemas
 from app.api.deps import get_current_owner, get_db
 from app.core.business_day import utcnow
+from app.core.ai_errors import ai_error_detail
 from app.core.config import settings
 from app.db.session import branch_of
 from app.models.recipe_chat_models import RecipeChatSession
@@ -55,9 +56,12 @@ def recipe_turn(
         return service.turn(db, extractor, body.text, body.kind_hint, body.active)
     except HTTPException:
         raise
-    except Exception:
+    except Exception as error:
         logger.exception("recipe chat: the model call failed")
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Couldn't read that just now. Your text is still in the box; try again.")
+        raise HTTPException(
+            status.HTTP_502_BAD_GATEWAY,
+            ai_error_detail(error, "Couldn't read that just now. Your text is still in the box; try again."),
+        )
 
 
 # ---------------------------------------------------------------------------

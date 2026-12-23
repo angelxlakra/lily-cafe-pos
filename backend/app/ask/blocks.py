@@ -423,7 +423,7 @@ def _title(block: ReadyBlock) -> str:
         return " and ".join(_side_labels(block.sides))
     if block.type == "what_changed":
         return "What changed"
-    order = {"top": "Best selling", "bottom": "Least selling", "rising": "Rising", "falling": "Falling"}[block.order]
+    order = {"top": "Best selling", "bottom": "Least selling"}.get(block.order, block.order.capitalize())
     title = f"{order} {'dishes' if block.by == 'dish' else 'categories'}"
     return title if block.scope == ALL else f"{title}, {captions.scope_name(block.scope)}"
 
@@ -589,24 +589,29 @@ def _run_ranking(db: Session, block: ReadyBlock, now: datetime) -> tuple[dict, s
     key = Measure.QUANTITY if block.by == "dish" else Measure.SALES
     sold = _by_name(read(db, block.period, block.scope))
     before = _by_name(read(db, block.compare_to, block.scope)) if block.compare_to else {}
-    unsold = 0
+    left_out: list[str] = []
 
     def change(name: str) -> float:
         return sold.get(name, Totals()).value(key) - before.get(name, Totals()).value(key)
 
     if block.order == "top":
         names = sorted(sold, key=lambda name: -sold[name].value(key))  # ties stay best sales first
-    elif block.order == "bottom":
-        missing = metrics.on_menu(db, block.by, block.scope) - sold.keys()
-        unsold = len(missing)
-        names = [*sorted(missing), *sorted(sold, key=lambda name: sold[name].value(key))]
+    elif block.order in ("bottom", "unsold"):
+        menu = metrics.on_menu(db, block.by, block.scope)
+        unsold = sorted(menu - sold.keys())
+        if block.order == "unsold":
+            names = unsold
+        else:
+            names = sorted(sold.keys() & menu, key=lambda name: (sold[name].value(key), name))
+            left_out = captions.left_out(block.by, len(unsold), len(sold.keys() - menu))
     else:
         way = 1 if block.order == "rising" else -1
         moved = [name for name in sold.keys() | before.keys() if change(name) * way > 0]
         names = sorted(moved, key=lambda name: (-change(name) * way, name))
 
     rows = []
-    for name in names[: block.limit]:
+    # None of the unsold sold less than another, so the list isn't cut short.
+    for name in names[: MAX_LIMIT if block.order == "unsold" else block.limit]:
         this, that = sold.get(name, Totals()), before.get(name, Totals())
         rows.append(
             {
@@ -623,9 +628,9 @@ def _run_ranking(db: Session, block: ReadyBlock, now: datetime) -> tuple[dict, s
         "order": block.order,
         "basis": "before GST",
         "rows": rows,
-        "notes": _notes(db, now, block.period, block.compare_to, bool(before), whole=block.scope == ALL),
+        "notes": [*left_out, *_notes(db, now, block.period, block.compare_to, bool(before), whole=block.scope == ALL)],
     }
-    return data, captions.ranking(block.by, block.order, rows, unsold, block.period)
+    return data, captions.ranking(block.by, block.order, rows, len(names), block.period)
 
 
 def _run_what_changed(db: Session, block: ReadyBlock, now: datetime) -> tuple[dict, None]:

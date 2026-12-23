@@ -198,6 +198,19 @@ def test_model_failure_is_a_clean_502(client, owner_headers):
     assert r.status_code == 502 and "still in the box" in r.json()["detail"]
 
 
+def test_an_expired_key_is_not_blamed_on_the_recipe(client, owner_headers):
+    import httpx
+    import openai
+
+    class Expired:
+        def extract(self, *a):
+            response = httpx.Response(401, request=httpx.Request("POST", "https://api.openai.com"))
+            raise openai.AuthenticationError("expired", response=response, body={"code": "expired_secret_key"})
+    app.dependency_overrides[extractor_factory] = lambda: (lambda: Expired())
+    r = client.post(f"{API}/recipe-chat/turn", headers=owner_headers, json={"text": "pyaaz 2 kilo"})
+    assert r.status_code == 502 and "AI key" in r.json()["detail"]
+
+
 def test_owner_only(client, auth_headers):
     r = client.post(f"{API}/recipe-chat/turn", headers=auth_headers, json={"text": ""})
     assert r.status_code in (401, 403)
