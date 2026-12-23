@@ -277,6 +277,43 @@ def test_endpoint_reports_missing_configuration(client, owner_headers, monkeypat
     assert response.status_code == 503
 
 
+def _openai_error(cls, status_code, code):
+    import httpx
+
+    response = httpx.Response(status_code, request=httpx.Request("POST", "https://api.openai.com"))
+    return cls("refused", response=response, body={"code": code})
+
+
+def test_a_failed_model_call_says_what_is_wrong(client, owner_headers):
+    """An expired key once reached the owner as "Couldn't reach the server. Check the Wi-Fi"."""
+    import openai
+
+    from app.api.v1.endpoints.ask import get_router
+    from app.ask.llm import NoDecision
+    from app.main import app
+
+    class Broken:
+        def __init__(self, error):
+            self.error = error
+
+        def decide(self, *args):
+            raise self.error
+
+    try:
+        for error, says in [
+            (_openai_error(openai.AuthenticationError, 401, "expired_secret_key"), "AI key"),
+            (_openai_error(openai.RateLimitError, 429, "insufficient_quota"), "AI key"),
+            (_openai_error(openai.RateLimitError, 429, "rate_limit_exceeded"), "Try again"),
+            (NoDecision("The model returned no decision"), "Try again"),
+        ]:
+            app.dependency_overrides[get_router] = lambda: Broken(error)
+            response = client.post("/api/v1/ask", json={"question": "sales"}, headers=owner_headers)
+            assert response.status_code == 502
+            assert says in response.json()["detail"]
+    finally:
+        app.dependency_overrides.pop(get_router, None)
+
+
 # ============================================================================
 # The schema sent to OpenAI must satisfy strict mode
 # ============================================================================

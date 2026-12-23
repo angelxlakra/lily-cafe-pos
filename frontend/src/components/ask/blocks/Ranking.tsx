@@ -6,13 +6,14 @@ export default function Ranking({ data, open, onOpen }: { data: RankingData; ope
   // Dishes are ranked by how many sold, categories by money: the bars show what the order is based on.
   const byCount = data.by === 'dish';
   const moving = data.order === 'rising' || data.order === 'falling';
+  const unsold = data.order === 'unsold';
   const now = (row: RankingRow) => (byCount ? row.quantity : row.sales);
   const moved = (row: RankingRow) => now(row) - ((byCount ? row.previous_quantity : row.previous_sales) ?? 0);
   const size = (row: RankingRow) => Math.abs(moving ? moved(row) : now(row));
   const biggest = Math.max(1, ...data.rows.map(size));
 
   if (!data.rows.length) {
-    const none = moving ? `Nothing ${data.order === 'rising' ? 'rose' : 'fell'} here.` : 'Nothing sold here.';
+    const none = moving ? `Nothing ${data.order === 'rising' ? 'rose' : 'fell'} here.` : unsold ? 'Everything on the menu sold.' : 'Nothing sold here.';
     return <><p className="mt-3">{none}</p><Notes notes={data.notes} /></>;
   }
   return (
@@ -23,6 +24,8 @@ export default function Ranking({ data, open, onOpen }: { data: RankingData; ope
           const count = `${num(row.quantity)} sold`;
           const change = byCount ? num(Math.abs(moved(row))) : inr(Math.abs(moved(row)));
           const before = byCount ? num(row.previous_quantity) : inr(row.previous_sales);
+          // They all sold nothing, so there is no figure to show.
+          if (unsold) return <Row key={row.name} name={row.name} current={current} onOpen={current ? undefined : () => onOpen(row.tap)} />;
           return (
             <Row
               key={row.name}

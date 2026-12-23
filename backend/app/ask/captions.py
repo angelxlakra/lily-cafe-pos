@@ -420,18 +420,34 @@ def highest(size: str, start: date, value: str) -> str:
     return f" {name} was highest, at {value}."
 
 
-def ranking(by: str, order: str, rows: list[Data], unsold: int, period: ResolvedPeriod) -> str:
+_PLURAL = {"dish": "dishes", "category": "categories"}
+
+
+def left_out(by: str, unsold: int, off_menu: int) -> list[str]:
+    """What a list of the least sold doesn't show, so nothing goes missing quietly."""
+    notes = []
+    if unsold:
+        notes.append(f"{unsold} {by if unsold == 1 else _PLURAL[by]} on the menu didn't sell")
+    if off_menu == 1:
+        notes.append(f"1 {by} that sold is off the menu now, so it isn't listed")
+    elif off_menu:
+        notes.append(f"{off_menu} {_PLURAL[by]} that sold are off the menu now, so they aren't listed")
+    return notes
+
+
+def ranking(by: str, order: str, rows: list[Data], total: int, period: ResolvedPeriod) -> str:
     """Dishes are ranked by portions and categories by sales, and described the same way."""
     if order in ("rising", "falling"):
         verb = "rose" if order == "rising" else "fell"
         if not rows:
             return f"No {by} {verb} in this period."
         return f"{rows[0]['name']} {verb} the most, from {_sold(by, rows[0], 'previous_')} to {_sold(by, rows[0], brief=True)}."
-    if order == "bottom" and unsold:
-        plural = {"dish": "dishes", "category": "categories"}[by]
-        return f"{unsold} {by if unsold == 1 else plural} didn't sell{during(period.label)}."
+    if order == "unsold":
+        if not rows:
+            return f"Everything on the menu sold{during(period.label)}."
+        return f"{total} {by if total == 1 else _PLURAL[by]} on the menu didn't sell{during(period.label)}."
     if not rows:
-        return f"Nothing was sold{during(period.label)}."
+        return f"Nothing {'on the menu sold' if order == 'bottom' else 'was sold'}{during(period.label)}."
     how = "best" if order == "top" else "least"
     return f"{rows[0]['name']} sold {how}{during(period.label)}: {_sold(by, rows[0])}."
 

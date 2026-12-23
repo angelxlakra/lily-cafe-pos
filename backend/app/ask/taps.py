@@ -47,7 +47,7 @@ _FOUR_WEEKS = timedelta(days=28)
 
 ShownMeasure = Literal["sales", "quantity"]
 ShownComparison = Literal["previous", "four_weeks"]
-ShownOrder = Literal["top", "rising", "falling"]
+ShownOrder = Literal["top", "bottom", "unsold", "rising", "falling"]
 
 
 class Tap(BaseModel):
@@ -111,7 +111,8 @@ def page_title(blocks: list[ReadyBlock]) -> str:
     if block.type == "report":
         what = block.dish or REPORTS[block.report].title
     elif block.type == "ranking":
-        how = {"top": "Best", "bottom": "Least sold", "rising": "Rising", "falling": "Falling"}[block.order]
+        # Rising, falling and unsold are called what they are.
+        how = {"top": "Best", "bottom": "Least sold"}.get(block.order, block.order.capitalize())
         what = f"{how} {'dishes' if block.by == 'dish' else 'categories'}"
         if block.scope != ALL:
             what += f" in {captions.scope_name(block.scope)}"
@@ -150,9 +151,9 @@ def controls(blocks: list[ReadyBlock], now: datetime) -> Controls:
         if trend.measures[0] in (Measure.SALES, Measure.QUANTITY):
             found.measure = trend.measures[0].value
         found.compare_to = _comparison(trend, now)
-    order = next((b.order for b in blocks if b.type == "ranking"), None)
-    if order != "bottom":
-        found.order = order
+    orders = {b.order for b in blocks if b.type == "ranking"}
+    if len(orders) == 1:  # best and worst together have no one order to change
+        (found.order,) = orders
     return found
 
 
@@ -198,7 +199,7 @@ def apply_change(plan: RouterDecision, change: Change, now: datetime) -> RouterD
         blocks = [_with_comparison(b, change.compare_to, now) for b in plan.blocks]
     else:
         # Rising and falling need something to be measured against.
-        needs = None if change.order == "top" else _PREVIOUS
+        needs = _PREVIOUS if change.order in ("rising", "falling") else None
         blocks = [
             _updated(b, order=change.order, compare_to=b.compare_to or needs) if b.type == "ranking" else b
             for b in plan.blocks

@@ -52,6 +52,9 @@ CASES: list[tuple[str, list[str], int, str | None]] = [
     ("आज कितनी बिक्री हुई", ["report:sales_summary"], 1, "named"),
     ("पिछले महीने सबसे ज़्यादा क्या बिका", ["ranking:top"], 1, "named"),
     ("is mahine sabse kam kya bika", ["ranking:bottom"], 1, "named"),
+    ("which were the low performers of 2026", ["ranking:bottom"], 1, None),
+    ("which dishes didn't sell at all last month", ["ranking:unsold"], 1, "named"),
+    ("is mahine kaunsi dish bilkul nahi biki", ["ranking:unsold"], 1, "named"),
     ("which dishes are picking up this month", ["ranking:rising"], 1, "named"),
     ("beverages sales by day last month", ["trend"], 1, "named"),
     ("compare ramen and bao in november", ["compare"], 2, "month"),
@@ -106,6 +109,12 @@ SALES_LAST_WEEK = as_run(
     {**BEST_DISHES, **TWO_WEEKS},
 )
 
+LEAST_FOOD = {
+    "type": "ranking", "by": "dish", "order": "bottom", "limit": 10,
+    "scope": {"kind": "food", "name": None}, "period": dates("2026-01-01", "2026-12-23"),
+}
+LEAST_PERIOD = as_run(LEAST_FOOD).blocks[0].period
+
 # (previous question, previous plan as run, follow-up, expected blocks, what must hold)
 FOLLOW_UPS = [
     (
@@ -129,6 +138,22 @@ FOLLOW_UPS = [
         ["ranking:top"],
         lambda two: two.blocks[0].limit == 3 and two.blocks[0].period.start == "2026-12-14",
     ),
+    *(
+        (
+            "which were the low performers of 2026",
+            as_run({**LEAST_FOOD, "order": order}),
+            words,
+            [f"ranking:{wanted}"],
+            lambda two: two.blocks[0].scope.kind == "food" and two.blocks[0].period == LEAST_PERIOD,
+        )
+        for order, words, wanted in (
+            ("unsold", "exclude those which did not have any sale", "bottom"),
+            ("bottom", "exclude those which did not have any sale", "bottom"),
+            ("bottom", "jo bilkul nahi biki woh dikhao", "unsold"),
+        )
+    ),
+    # No field can do this, so it must say so rather than repeat the answer.
+    ("which were the low performers of 2026", as_run(LEAST_FOOD), "leave out garlic naan", [], lambda two: bool(two.message)),
 ]
 
 

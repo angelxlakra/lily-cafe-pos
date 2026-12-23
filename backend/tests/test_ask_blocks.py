@@ -258,9 +258,8 @@ def test_ranking_figures(db):
 
     assert [r["name"] for r in rows(by="dish", order="top")] == ["Chai", "Ramen"]  # by portions
     assert [r["name"] for r in rows(by="category", order="top")] == ["Meals", "Tea"]  # by sales
-    assert [(r["name"], r["quantity"]) for r in rows(by="dish", order="bottom")] == [
-        ("Never Sold", 0), ("Ramen", 2), ("Chai", 9),
-    ]
+    assert [(r["name"], r["quantity"]) for r in rows(by="dish", order="bottom")] == [("Ramen", 2), ("Chai", 9)]
+    assert [r["name"] for r in rows(by="dish", order="unsold")] == ["Never Sold"]
     assert [r["name"] for r in rows(by="dish", order="top", scope=scope("category", "Tea"))] == ["Chai"]
     assert rows(by="dish", order="top", limit=1, compare_to=PREVIOUS) == [
         {"name": "Chai", "quantity": 9, "sales": 180, "orders": 1, "previous_quantity": 5, "previous_sales": 100}
@@ -309,8 +308,8 @@ def test_an_empty_period_is_said_plainly(db):
     make_dish(db, "Chai", "Tea")
     assert only(db, block("trend", measure="sales", period=LAST_WEEK)).caption == "No sales last week."
     assert only(db, block("ranking", by="dish", order="top", period=LAST_WEEK)).caption == "Nothing was sold last week."
-    assert only(db, block("ranking", by="dish", order="bottom", period=LAST_WEEK)).caption == (
-        "1 dish didn't sell last week."
+    assert only(db, block("ranking", by="dish", order="unsold", period=LAST_WEEK)).caption == (
+        "1 dish on the menu didn't sell last week."
     )
 
 
@@ -446,9 +445,43 @@ def test_a_different_dish_and_a_different_month_are_both_named(db):
 def test_unsold_dishes_are_counted_before_the_list_is_cut(db):
     for n in range(12):
         make_dish(db, f"Dish {n}", "Meals")
-    found = only(db, block("ranking", by="dish", order="bottom", period=LAST_WEEK, limit=3))
-    assert len(found.data["rows"]) == 3
-    assert found.caption == "12 dishes didn't sell last week."
+    found = only(db, block("ranking", by="dish", order="unsold", period=LAST_WEEK, limit=3))
+    assert len(found.data["rows"]) == 12  # none sold less than another, so none is left off
+    assert found.caption == "12 dishes on the menu didn't sell last week."
+
+
+def test_sold_least_is_only_what_is_on_the_menu_and_sold(db):
+    """Dishes with no sales, and one sold once before it was switched off, used to push out the real answer."""
+    slow, steady, off = (make_dish(db, name, "Meals") for name in ("Slow", "Steady", "Switched Off"))
+    make_dish(db, "Never Ordered", "Meals")
+    for dish, portions in ((slow, 2), (steady, 9), (off, 1)):
+        sell(db, ist(2026, 12, 15), dish, portions)
+    off.is_available = False
+    db.commit()
+
+    least = only(db, block("ranking", by="dish", order="bottom", period=LAST_WEEK))
+    assert [r["name"] for r in least.data["rows"]] == ["Slow", "Steady"]
+    assert least.caption == "Slow sold least last week: 2 portions."
+    assert "1 dish on the menu didn't sell" in least.data["notes"]
+    assert "1 dish that sold is off the menu now, so it isn't listed" in least.data["notes"]
+
+    none = only(db, block("ranking", by="dish", order="unsold", period=LAST_WEEK))
+    assert [r["name"] for r in none.data["rows"]] == ["Never Ordered"]
+    assert none.data["notes"] == []
+
+
+def test_only_dishes_now_off_the_menu_sold(db, unit):
+    sell(db, ist(2026, 12, 15), unit, 1)
+    unit.is_available = False
+    db.commit()
+    found = only(db, block("ranking", by="dish", order="bottom", period=LAST_WEEK))
+    assert found.caption == "Nothing on the menu sold last week."
+
+
+def test_when_everything_sold(db, unit):
+    sell(db, ist(2026, 12, 15), unit, 1)
+    found = only(db, block("ranking", by="dish", order="unsold", period=LAST_WEEK))
+    assert found.caption == "Everything on the menu sold last week."
 
 
 def test_categories_are_ranked_and_described_in_rupees(db):

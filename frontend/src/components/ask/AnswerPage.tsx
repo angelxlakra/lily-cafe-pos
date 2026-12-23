@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 
-import type { AnswerBlock, AskResponse, Change, Plan } from '../../api/ask';
+import type { AnswerBlock, AskResponse, Change, Order, Plan } from '../../api/ask';
 import { beforeWord, comparePlan, salesPlan } from './answer';
 import Compare from './blocks/Compare';
 import Ranking from './blocks/Ranking';
@@ -11,6 +11,12 @@ import WhatChanged from './blocks/WhatChanged';
 import { PeriodSheet, Pill, ScopeSheet, scopeName, Toggle } from './Controls';
 import { Basis } from './parts';
 import { ReportView } from './renderers';
+
+/** A list swaps only with the ones that answer the same kind of question. */
+const ORDERS: [Order, string][][] = [
+  [['top', 'Best'], ['rising', 'Rising'], ['falling', 'Falling']],
+  [['bottom', 'Sold least'], ['unsold', 'Didn’t sell']],
+];
 
 type SheetName = 'period' | 'scope' | 'side_a' | 'side_b' | 'versus';
 
@@ -86,7 +92,7 @@ export default function AnswerPage({
               <div className="mt-3">
                 <Toggle
                   label="Order"
-                  options={[['top', 'Best'], ['rising', 'Rising'], ['falling', 'Falling']]}
+                  options={ORDERS.find((group) => group.some(([order]) => order === controls.order))!}
                   value={controls.order}
                   onChange={(order) => onChange({ order })}
                 />

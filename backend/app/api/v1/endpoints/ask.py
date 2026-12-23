@@ -1,21 +1,25 @@
 """Natural-language questions about the cafe."""
 
+import logging
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from openai import OpenAIError
 from pydantic import BaseModel, BeforeValidator, Field, ValidationError, model_validator
 from sqlalchemy.orm import Session
 
 from app import schemas
 from app.api.deps import get_current_owner, get_db
 from app.ask import digest as digest_service
-from app.ask.llm import OpenAIRouter
+from app.ask.llm import NoDecision, OpenAIRouter
 from app.ask.router import Router, RouterDecision
 from app.ask.service import AskResponse, ask, show
 from app.ask.taps import Change
+from app.core.ai_errors import ai_error_detail
 from app.core.config import settings
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 def _plan_or_none(value: Any) -> Any:
@@ -67,14 +71,21 @@ def ask_question(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Ask is not configured on this server",
         )
-    return ask(
-        db,
-        body.question,
-        llm,
-        previous=body.previous,
-        previous_question=body.previous_question,
-        blocks=body.blocks,
-    )
+    try:
+        return ask(
+            db,
+            body.question,
+            llm,
+            previous=body.previous,
+            previous_question=body.previous_question,
+            blocks=body.blocks,
+        )
+    except (OpenAIError, NoDecision) as error:
+        logger.exception("ask: the model call failed")
+        raise HTTPException(
+            status.HTTP_502_BAD_GATEWAY,
+            ai_error_detail(error, "Couldn't read that question just now. Try again in a moment."),
+        )
 
 
 class DigestResponse(BaseModel):

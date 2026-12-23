@@ -168,6 +168,24 @@ def test_changing_the_period_compares_with_the_one_before_it(db):
     assert after.title == "All sales, December so far"
 
 
+def test_best_and_worst_together_have_no_one_order_to_change(db):
+    """Changing it would make both lists the same one."""
+    week = named("last_week")
+    both = shown(db, block("ranking", by="dish", order="bottom", period=week), block("ranking", by="dish", order="top", period=week))
+    assert both.controls.order is None
+
+
+def test_sold_least_and_unsold_swap_in_place(db):
+    make_dish(db, "Never Ordered", "Meals")
+    least = shown(db, block("ranking", by="dish", order="bottom", scope=scope("food"), period=named("last_week")))
+    assert least.controls.order == "bottom"
+    unsold = shown(db, *least.plan.blocks, change={"order": "unsold"})
+    assert unsold.controls.order == "unsold"
+    assert unsold.title == "Unsold dishes in Food, last week"
+    assert unsold.plan.blocks[0].compare_to is None
+    assert unsold.plan.blocks[0].period == least.plan.blocks[0].period
+
+
 def test_titles_follow_the_change(db):
     first = shown(db, block("ranking", by="dish", order="top"))
     week = shown(db, *first.plan.blocks, change={"period": LAST_WEEK})
@@ -329,6 +347,7 @@ def test_a_list_on_its_own_gets_the_chart_after_it(db):
         (block("trend", measure="orders", period=LAST_WEEK), "Orders, last week"),
         (block("ranking", by="dish", order="top", scope=scope("beverages")), "Best dishes in Beverages, December so far"),
         (block("ranking", by="category", order="bottom", period=month(10)), "Least sold categories, October 2026"),
+        (block("ranking", by="dish", order="unsold", period=month(10)), "Unsold dishes, October 2026"),
         (block("compare", side_a=side(month(10)), side_b=side(month(9))), "All sales, October 2026 and September 2026"),
         (block("report", report="cash_counter"), "Cash counter, today"),
         (block("report", report="inventory_status"), "Stock levels"),
