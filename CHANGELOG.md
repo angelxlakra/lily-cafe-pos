@@ -103,6 +103,8 @@ and deployed.
   sides at the same point; a shorter last month no longer runs into this one
 - Dine-in sales are counted from dine-in items before GST, like parcel, instead
   of being whatever was left of the GST-inclusive total
+- Ask counts a renamed dish as one dish, and two menu items with the same name
+  as one, in best sellers, categories and dish performance
 - Decimal payment deadlock in the payment modal
 - Dark mode text and background visibility across analytics components
 - Text overlap in the active orders table header
