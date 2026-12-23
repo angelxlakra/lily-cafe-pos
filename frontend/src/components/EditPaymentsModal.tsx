@@ -283,7 +283,7 @@ export default function EditPaymentsModal({
 
           {/* Action Buttons */}
           <div className="flex flex-col gap-3">
-            <div className="flex gap-3 items-center">
+            <div className="flex flex-wrap gap-3 items-center">
               {onCancelOrder && order.status !== 'canceled' && (
                 <button
                   onClick={() => {
@@ -301,29 +301,30 @@ export default function EditPaymentsModal({
                   Cancel Order
                 </button>
               )}
-              <div className="flex-1"></div>
-              <button
-                onClick={onClose}
-                disabled={isSaving}
-                className="py-3.5 px-6 text-neutral-text-dark font-semibold text-base
-                         bg-white border-2 border-neutral-border rounded-xl
-                         hover:bg-neutral-background hover:border-coffee-brown/30
-                         shadow-sm hover:shadow-md
-                         transition-all disabled:opacity-50"
-              >
-                Close
-              </button>
-              <button
-                onClick={handleSave}
-                disabled={!isValid || isSaving}
-                className="py-3.5 px-6 text-white font-semibold text-base
-                         bg-coffee-brown rounded-xl hover:bg-coffee-dark
-                         shadow-md hover:shadow-lg
-                         transition-all disabled:opacity-50
-                         disabled:cursor-not-allowed"
-              >
-                {isSaving ? "Saving..." : "Save Changes"}
-              </button>
+              <div className="flex gap-3 ml-auto">
+                <button
+                  onClick={onClose}
+                  disabled={isSaving}
+                  className="py-3.5 px-6 text-neutral-text-dark font-semibold text-base
+                           bg-white border-2 border-neutral-border rounded-xl
+                           hover:bg-neutral-background hover:border-coffee-brown/30
+                           shadow-sm hover:shadow-md
+                           transition-all disabled:opacity-50"
+                >
+                  Close
+                </button>
+                <button
+                  onClick={handleSave}
+                  disabled={!isValid || isSaving}
+                  className="py-3.5 px-6 text-white font-semibold text-base
+                           bg-coffee-brown rounded-xl hover:bg-coffee-dark
+                           shadow-md hover:shadow-lg
+                           transition-all disabled:opacity-50
+                           disabled:cursor-not-allowed"
+                >
+                  {isSaving ? "Saving..." : "Save Changes"}
+                </button>
+              </div>
             </div>
           </div>
         </div>

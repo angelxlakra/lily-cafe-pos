@@ -10,7 +10,7 @@
 .su-sec { margin-top: 36px; scroll-margin-top: 112px; }
 .su-sec > h2 { font-size: 18px; margin: 0 0 4px; }
 .su-sec > .muted { margin: 0 0 12px; max-width: 60ch; }
-.su-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.su-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .su-pack { display: flex; align-items: center; gap: 8px; }
 .su-pack select { width: 96px; flex: none; }
 .su-pack input { min-width: 0; flex: 1; }

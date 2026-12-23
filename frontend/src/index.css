@@ -550,10 +550,10 @@
 }
 
 @utility surface-glass {
-  background: rgba(250, 248, 245, 0.85);
+  background: color-mix(in srgb, var(--color-off-white) 85%, transparent);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(212, 196, 176, 0.3);
+  border: 1px solid color-mix(in srgb, var(--color-neutral-border) 30%, transparent);
   box-shadow: 0 4px 20px rgba(44, 36, 32, 0.08);
 }
 
