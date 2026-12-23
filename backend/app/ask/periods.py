@@ -168,10 +168,27 @@ def previous_of(
     elif isinstance(spec, DaySpec) or name in (NamedPeriod.TODAY, NamedPeriod.YESTERDAY):
         # Trade follows the weekday, so a Tuesday is compared with a Tuesday.
         before_start = before_end = start - timedelta(days=7)
+    elif isinstance(spec, RangeSpec | SinceSpec) and (calendar := _calendar_before(start, end)):
+        # A plan sent back says "1–22 December" for this month: that follows
+        # 1–22 November, not the 22 days before it.
+        before_start, whole_end, own_end = calendar
+        before_end = whole_end if end in (today, own_end) else min(whole_end, before_start + (end - start))
     else:
         before_end = start - timedelta(days=1)
         before_start = before_end - (end - start)
     return ResolvedPeriod(before_start, before_end, _label(before_start, before_end, today))
+
+
+def _calendar_before(start: date, end: date) -> tuple[date, date, date] | None:
+    """For dates that begin a month, week or year: the one before (first and last day), and this one's last day."""
+    day = timedelta(days=1)
+    if start.day == 1 and end <= _month_end(start):
+        return (start - day).replace(day=1), start - day, _month_end(start)
+    if start.weekday() == 0 and end - start < 7 * day:
+        return start - 7 * day, start - day, start + 6 * day
+    if (start.month, start.day) == (1, 1) and end.year == start.year:
+        return start.replace(year=start.year - 1), start - day, end.replace(month=12, day=31)
+    return None
 
 
 def align(a: ResolvedPeriod, b: ResolvedPeriod, now: datetime) -> tuple[ResolvedPeriod, ResolvedPeriod]:

@@ -5,7 +5,7 @@ from datetime import date
 import pytest
 
 from app.ask import blocks as blocks_module
-from app.ask.blocks import prepare
+from app.ask.blocks import prepare, run_block
 from app.ask.service import ask
 from app.models.models import OrderStatus
 from tests.ask_helpers import ist, make_dish, paid_order
@@ -35,9 +35,9 @@ def answer(db, *blocks, now=NOW):
 
 
 def only(db, item, now=NOW):
-    result = answer(db, item, now=now)
-    assert result.kind == "answer", result
-    (found,) = result.blocks
+    """One block on its own, before the page adds anything to it."""
+    (ready,) = prepare(db, [item], now)
+    found = run_block(db, ready, now)
     assert found.error is None
     return found
 
@@ -342,11 +342,11 @@ def test_open_orders_are_mentioned_not_counted(db, unit):
 
 def test_one_block_has_a_caption_and_several_have_a_headline(db, unit):
     sell(db, ist(2026, 12, 15), unit, 100)
-    trend = block("trend", measure="sales", period=LAST_WEEK)
-    alone = answer(db, trend)
+    ranking = block("ranking", by="dish", order="top", period=LAST_WEEK)
+    alone = answer(db, ranking)
     assert alone.headline is None
     assert alone.blocks[0].caption
-    several = answer(db, trend, block("ranking", by="dish", order="top", period=LAST_WEEK))
+    several = answer(db, ranking, block("trend", measure="sales", period=LAST_WEEK))
     assert several.headline == alone.blocks[0].caption
     assert [b.caption for b in several.blocks] == [None, None]
 
@@ -413,7 +413,7 @@ def test_unlike_periods_stay_whole_when_run_again(db, unit):
 def test_the_same_block_said_two_ways_runs_once(db, unit):
     sell(db, ist(2026, 12, 2), unit, 10)
     result = answer(
-        db, block("trend", measure="sales", period=named("this_month")), block("trend", measure="sales", period=month(12))
+        db, block("trend", measure="orders", period=named("this_month")), block("trend", measure="orders", period=month(12))
     )
     assert len(result.blocks) == len(result.plan.blocks) == 1
     assert result.blocks[0].caption
@@ -523,5 +523,5 @@ def test_the_next_morning_still_says_by_the_same_point(db, unit):
     sell(db, ist(2026, 12, 2), unit, 200)
     sell(db, ist(2026, 11, 2), unit, 100)
     first = answer(db, block("trend", measure="sales", compare_to=PREVIOUS))
-    tomorrow = only(db, *first.plan.blocks, now=ist(2026, 12, 23, 9))
+    tomorrow = only(db, first.plan.blocks[0], now=ist(2026, 12, 23, 9))
     assert tomorrow.caption == "Sales were ₹200, up 100% on the month before by the same point."

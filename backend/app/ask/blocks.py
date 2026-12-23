@@ -220,6 +220,16 @@ def _period(out, now: datetime, default: NamedPeriod | None = None):
     return spec, resolve(spec, now.astimezone(IST).date())
 
 
+def dated(block: BlockOut, now: datetime) -> BlockOut:
+    """The block with its periods as real dates. Names are left as they are."""
+    period, compare_to = _periods(block, now)
+    return block.model_copy(update={"period": _dates(period), "compare_to": _dates(compare_to)})
+
+
+def resolved_period(out, now: datetime) -> ResolvedPeriod:
+    return _period(out, now)[1]
+
+
 def _periods(block: BlockOut, now: datetime) -> tuple[ResolvedPeriod, ResolvedPeriod | None]:
     spec, period = _period(block.period, now)
     if block.compare_to is None:
@@ -402,12 +412,17 @@ def _run_report(db: Session, block: ReadyBlock, now: datetime) -> tuple[dict, st
 
 def _run_trend(db: Session, block: ReadyBlock, now: datetime) -> tuple[dict, str]:
     (measure,), scope, period, earlier = block.measures, block.scope, block.period, block.compare_to
-    days = metrics.by_day(db, period, scope)
-    days_before = metrics.by_day(db, earlier, scope) if earlier else []
-    longest = max(len(days), len(days_before))
-    size = "day" if longest <= 35 else "week" if longest <= 26 * 7 else "month"
-    buckets = metrics.bucketed(days, size)
-    before = _in_step(buckets, days, days_before, size)
+    if period.is_single_day and (earlier is None or earlier.is_single_day):
+        size = "part"
+        buckets = metrics.by_part(db, period, scope)
+        before = metrics.by_part(db, earlier, scope) if earlier else []
+    else:
+        days = metrics.by_day(db, period, scope)
+        days_before = metrics.by_day(db, earlier, scope) if earlier else []
+        longest = max(len(days), len(days_before))
+        size = "day" if longest <= 35 else "week" if longest <= 26 * 7 else "month"
+        buckets = metrics.bucketed(days, size)
+        before = _in_step(buckets, days, days_before, size)
 
     total = metrics.totals(db, period, scope)
     total_before = metrics.totals(db, earlier, scope) if earlier else None
@@ -415,17 +430,17 @@ def _run_trend(db: Session, block: ReadyBlock, now: datetime) -> tuple[dict, str
     peak = max(buckets, key=lambda b: b.totals.value(measure), default=None)
     low = min(buckets, key=lambda b: b.totals.value(measure), default=None)
 
-    def figure(bucket: Bucket) -> str:
+    def figure(bucket: Bucket | Group) -> str:
         return captions.amount(measure, bucket.totals.value(measure))
 
     if earlier:
         caption = captions.two_periods(measure, scope, value, total_before.value(measure), period, earlier)
     else:
         caption = captions.one_period(measure, scope, value, period)
-        if value and len(buckets) > 1:
+        if value and len(buckets) > 1 and size != "part":
             caption += captions.highest(size, peak.start, figure(peak))
 
-    summary = f"{captions.subject(measure, scope)} by {size}."
+    summary = f"{captions.subject(measure, scope)} by {'time of day' if size == 'part' else size}."
     if peak:
         summary += f" Highest: {_point_label(size, peak)}, {figure(peak)}. Lowest: {_point_label(size, low)}, {figure(low)}."
     return {
@@ -434,7 +449,7 @@ def _run_trend(db: Session, block: ReadyBlock, now: datetime) -> tuple[dict, str
         "basis": _basis([measure], scope == ALL),
         "bucket": size,
         "summary": summary,
-        "points": [_point(measure, size, buckets, before, n) for n in range(max(len(buckets), len(before)))],
+        "points": [_point(block, size, buckets, before, n) for n in range(max(len(buckets), len(before)))],
         "total": value,
         "previous_total": total_before.value(measure) if earlier else None,
         # Sales are orders times the average order, so either can explain a change.
@@ -454,20 +469,29 @@ def _in_step(buckets: list[Bucket], days: list[Bucket], before: list[Bucket], si
     return metrics.chunked(before, [end - start for start, end in pairwise(starts)])
 
 
-def _point(measure: Measure, size: str, buckets: list[Bucket], before: list[Bucket], n: int) -> dict:
+def _point(block: ReadyBlock, size: str, buckets: list, before: list, n: int) -> dict:
+    measure = block.measures[0]
     # Null where one side has run out of days: that is not the same as no sales.
     this = buckets[n] if n < len(buckets) else None
     that = before[n] if n < len(before) else None
     return {
-        "date": this.start.isoformat() if this else None,
+        "date": _starts_on(this, block.period),
         "label": _point_label(size, this or that),
         "value": this.totals.value(measure) if this else None,
         "previous": that.totals.value(measure) if that else None,
-        "previous_date": that.start.isoformat() if that else None,
+        "previous_date": _starts_on(that, block.compare_to),
     }
 
 
-def _point_label(size: str, bucket: Bucket) -> str:
+def _starts_on(bucket: Bucket | Group | None, period: ResolvedPeriod) -> str | None:
+    if bucket is None:
+        return None
+    return (bucket.start if isinstance(bucket, Bucket) else period.start_day).isoformat()
+
+
+def _point_label(size: str, bucket: Bucket | Group) -> str:
+    if size == "part":
+        return bucket.name
     return f"{bucket.start:{ {'day': '%a %-d %b', 'week': 'Week of %-d %b', 'month': '%b %Y'}[size] }}"
 
 

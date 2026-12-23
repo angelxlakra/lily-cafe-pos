@@ -387,7 +387,7 @@ def two_periods(
     if not before:
         when = f" {phrase}" if phrase else during(earlier.label)
         return f"{_was(measure, scope, now)}. There were no {_sales_of(scope)}{when}{point}."
-    against = f"{phrase or _own(earlier.label)}{point}"
+    against = f"{phrase or own_words(earlier.label)}{point}"
     change = (now - before) / before
     if abs(change) < SAME_BELOW:
         pair = f"({amount(measure, now)} against {amount(measure, before)})"
@@ -466,8 +466,10 @@ def _relative(period: ResolvedPeriod, earlier: ResolvedPeriod) -> str | None:
     last_month = (start.replace(day=1) - timedelta(days=1)).replace(day=1)
     if start.day == 1 and was == last_month and _month(end) == _month(start) and _month(until) == _month(was):
         return "the month before"
-    if start == end and was == until:
+    if start == end and was == until and (start - was).days != 28:
         return {7: "the same day a week earlier", 1: "the day before"}.get((start - was).days)
+    if (start - was).days == (end - until).days == 28 and (end - start).days < 7:
+        return f"the same {'day' if start == end else 'days'} four weeks earlier"
     if start.weekday() == 0 and (start - was).days == 7 and (end - start).days < 7 and (until - was).days < 7:
         return "the week before"
     if (start.month, start.day) == (1, 1) and was == start.replace(year=start.year - 1) and until.year == was.year:
@@ -494,7 +496,8 @@ def _month(day: date) -> tuple[int, int]:
     return day.year, day.month
 
 
-def _own(label: str) -> str:
+def own_words(label: str) -> str:
+    """ "last week" from "Last week, 14–20 Dec 2026"."""
     head = label.split(",")[0]
     if head.startswith(("Today", "Yesterday", "This week", "Last week", "All time")):
         return head[0].lower() + head[1:]

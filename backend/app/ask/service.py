@@ -16,21 +16,35 @@ from sqlalchemy.orm import Session
 from app.ask.blocks import AnswerBlock, Clarify, PlanError, as_plan, headline, prepare, run_block
 from app.ask.periods import IST
 from app.ask.router import Router, RouterDecision
+from app.ask.taps import (
+    Change,
+    Controls,
+    Tap,
+    add_dish_list,
+    add_taps,
+    apply_change,
+    controls,
+    make_plan,
+    page_title,
+    suggestions,
+)
 
 
 class AskResponse(BaseModel):
     kind: Literal["answer", "report", "clarify", "unsupported"]
     # answer
+    title: str | None = None
     headline: str | None = None
+    controls: Controls | None = None
     blocks: list[AnswerBlock] | None = None
     # The plan as run, with real dates. The client sends it with the next question.
     plan: RouterDecision | None = None
     # clarify / unsupported
     message: str | None = None
     candidates: list[str] = []
+    suggestions: list[Tap] = []
     # report: for pages opened before answers became blocks. Remove once none can be left.
     report_id: str | None = None
-    title: str | None = None
     period_label: str | None = None
     dish: str | None = None
     caption: str | None = None
@@ -51,30 +65,66 @@ def ask(
     now = now or datetime.now(IST)
     plan = router.decide(question, previous, now.astimezone(IST).date(), previous_question)
 
-    if plan.action == "unsupported":
-        return _reply("unsupported", plan.message or "I can't answer that from the records I have.", plan)
+    if plan.action == "answer":
+        return _answer(db, plan, now, title=question, blocks=blocks)
     if plan.action == "clarify":
         return _reply("clarify", plan.message or "Could you say a bit more about what you'd like to see?", plan)
+    message = plan.message or "I can't answer that from the records I have."
+    return _reply("unsupported", message, plan, suggestions=suggestions(db, plan.closest, now))
 
+
+def show(db: Session, plan: RouterDecision, change: Change | None = None, now: datetime | None = None) -> AskResponse:
+    """A plan the page already has, from a tap or with one thing changed. The model isn't asked."""
+    now = now or datetime.now(IST)
+    try:
+        plan = apply_change(plan, change, now) if change else plan
+    except PlanError:
+        return _refusal(db, now)
+    except Clarify as unclear:
+        return _reply("clarify", unclear.message, None, unclear.candidates)
+    return _answer(db, plan, now)
+
+
+def _answer(
+    db: Session, plan: RouterDecision, now: datetime, title: str | None = None, blocks: bool = True
+) -> AskResponse:
     try:
         ready = prepare(db, plan.blocks, now)
     except PlanError:
-        return _reply("unsupported", "I couldn't work that out. Try asking it another way.", None)
+        return _refusal(db, now)
     except Clarify as unclear:
         return _reply("clarify", unclear.message, plan, unclear.candidates)
 
-    if not blocks and [block.type for block in ready] != ["report"]:
-        return _reply("clarify", "Please refresh the page to see this answer.", None)
-
-    as_run = plan.model_copy(update={"blocks": [as_plan(block) for block in ready], "message": None, "closest": []})
-    answers = [run_block(db, block, now) for block in ready]
     if not blocks:
-        return _single_report(answers[0], as_run)
-    return AskResponse(kind="answer", headline=headline(answers), blocks=answers, plan=as_run)
+        if [block.type for block in ready] != ["report"]:
+            return _reply("clarify", "Please refresh the page to see this answer.", None)
+        return _single_report(run_block(db, ready[0], now), make_plan(as_plan(ready[0])))
+
+    ready = add_dish_list(db, ready)
+    answers = [run_block(db, block, now) for block in ready]
+    for block, answer in zip(ready, answers, strict=True):
+        add_taps(block, answer, now)
+    return AskResponse(
+        kind="answer",
+        title=title or page_title(ready),
+        headline=headline(answers),
+        controls=controls(ready, now),
+        blocks=answers,
+        plan=make_plan(*map(as_plan, ready)),
+    )
 
 
-def _reply(kind, message: str, plan: RouterDecision | None, candidates: list[str] | None = None) -> AskResponse:
-    return AskResponse(kind=kind, message=message, plan=plan, decision=plan, candidates=candidates or [])
+def _refusal(db: Session, now: datetime) -> AskResponse:
+    message = "I couldn't work that out. Try asking it another way."
+    return _reply("unsupported", message, None, suggestions=suggestions(db, [], now))
+
+
+def _reply(
+    kind, message: str, plan: RouterDecision | None, candidates: list[str] | None = None, suggestions=()
+) -> AskResponse:
+    return AskResponse(
+        kind=kind, message=message, plan=plan, decision=plan, candidates=candidates or [], suggestions=list(suggestions)
+    )
 
 
 def _single_report(card: AnswerBlock, plan: RouterDecision) -> AskResponse:

@@ -82,10 +82,12 @@ PAIRS = [
 ]
 
 
-def as_run(**fields) -> RouterDecision:
-    """A previous plan the way the page sends it back: real dates, not "last week"."""
-    block = BlockOut(**{**dict.fromkeys(BlockOut.model_fields), **fields})
-    return RouterDecision(action="answer", blocks=[block], message=None, closest=[])
+def as_run(*blocks: dict) -> RouterDecision:
+    """A previous plan the way the page sends it back: real dates, and the dish list the server added."""
+    empty = dict.fromkeys(BlockOut.model_fields)
+    return RouterDecision(
+        action="answer", blocks=[BlockOut(**{**empty, **b}) for b in blocks], message=None, closest=[]
+    )
 
 
 def dates(start: str, end: str) -> dict:
@@ -94,9 +96,9 @@ def dates(start: str, end: str) -> dict:
 
 WEEK = dates("2026-12-14", "2026-12-20")
 WHOLE = {"kind": "all", "name": None}
-SALES_LAST_WEEK = as_run(
-    type="trend", measure="sales", scope=WHOLE, period=WEEK, compare_to=dates("2026-12-07", "2026-12-13")
-)
+TWO_WEEKS = {"scope": WHOLE, "period": WEEK, "compare_to": dates("2026-12-07", "2026-12-13")}
+BEST_DISHES = {"type": "ranking", "by": "dish", "order": "top", "limit": 10}
+SALES_LAST_WEEK = as_run({"type": "trend", "measure": "sales", **TWO_WEEKS}, {**BEST_DISHES, **TWO_WEEKS})
 
 # (previous question, previous plan as run, follow-up, expected blocks, what must hold)
 FOLLOW_UPS = [
@@ -116,7 +118,7 @@ FOLLOW_UPS = [
     ),
     (
         "which dishes sold best last week",
-        as_run(type="ranking", by="dish", order="top", limit=10, scope=WHOLE, period=WEEK),
+        as_run({**BEST_DISHES, "scope": WHOLE, "period": WEEK}),
         "top 3",
         ["ranking:top"],
         lambda two: two.blocks[0].limit == 3 and two.blocks[0].period.start == "2026-12-14",
@@ -180,7 +182,7 @@ def run_pair(pair):
 def run_follow_up(case):
     asked, previous, question, expected, holds = case
     result = timed(question, previous, asked)
-    wrong = problem(result[0], expected, len(expected), None)
+    wrong = problem(result[0], expected, 2, None)
     return result, wrong or (None if holds(result[0]) else "changed more, or less, than was asked")
 
 

@@ -10,7 +10,7 @@ from app.core.config import settings
 
 class OpenAIRouter:
     def __init__(self, client: OpenAI | None = None, model: str | None = None):
-        self._client = client or OpenAI(api_key=settings.OPENAI_API_KEY)
+        self._client = client
         self._model = model or settings.ASK_MODEL
         # Input and output tokens of the last call, for scripts/ask_eval.py.
         self.last_usage: tuple[int, int] | None = None
@@ -24,6 +24,8 @@ class OpenAIRouter:
     ) -> RouterDecision:
         # The system prompt is identical for every question on a given day,
         # so it is served from the provider's prompt cache after the first.
+        # Made on the first question: taps and changes never need it.
+        self._client = self._client or OpenAI(api_key=settings.OPENAI_API_KEY)
         completion = self._client.chat.completions.parse(
             model=self._model,
             messages=[
