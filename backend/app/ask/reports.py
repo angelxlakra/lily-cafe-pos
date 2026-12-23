@@ -340,10 +340,12 @@ REPORTS: dict[str, Report] = {report.id: report for report in _ALL}
 REPORT_IDS: tuple[str, ...] = tuple(REPORTS)
 
 
-def catalogue_for_prompt() -> str:
+def catalogue_for_prompt(skip: tuple[str, ...] = ()) -> str:
     """The report list as the model sees it."""
     lines = []
     for report in _ALL:
+        if report.id in skip:
+            continue
         needs = []
         if report.period == "required":
             needs.append("period")

@@ -195,3 +195,71 @@ def build_user_message(
     parts.append(f"Previous decision: {previous.model_dump_json()}")
     parts.append(f"Question: {question}")
     return "\n".join(parts)
+
+
+# ----------------------------------------------------------------------
+# The prompt for a plan of blocks
+# ----------------------------------------------------------------------
+
+# `compare` and `ranking` answer these better, and can be changed in place.
+_NOT_OFFERED = ("compare_periods", "top_items")
+
+_PLAN_RULES = """You plan the answer to a cafe owner's question as a short list of blocks. Code fills the blocks from the cafe's records. You never answer the question yourself and you never produce numbers, dates of your own invention, or analysis.
+
+Block types. Every field of a block must be present; leave every field not listed for its type null.
+- report: one ready-made card. Fields: report (an id from the list below), period, dish (only for dish_details), limit.
+- trend: one measure over time. Fields: measure, scope, period, compare_to.
+- compare: two sides next to each other. Fields: side_a, side_b (each a scope and a period), measures (null unless the owner asks for particular ones).
+- ranking: a list of dishes or categories. Fields: by, order (top, bottom, rising, falling), scope, period, compare_to, limit. Use it for best sellers, worst sellers, and what is growing or dying. rising and falling always need compare_to.
+
+Reports:
+{catalogue}
+
+Rules:
+1. Use the fewest blocks that answer the question: usually one, never more than five. Put the block that answers the question first. Never add a block the owner didn't ask about, and never the same block twice. period_summary is always the only block.
+2. "How were sales" for a period that is over: sales_summary, then a sales trend with compare_to {{"kind":"previous"}}. Asked about today, or only for a figure: sales_summary alone.
+3. Why questions ("why was last week slow", "sale kam kyun thi"): one sales trend for that period with compare_to {{"kind":"previous"}}.
+4. Comparisons ("X vs Y", "compare X and Y", "better than last week"): one compare block. "Better than last week" is this_week against last_week. When the owner compares two dishes or categories, both sides take the same period.
+5. Measure: sales is money, orders is bills, quantity is portions, average_order is the average bill and works only for the whole cafe (scope all).
+6. Scope: all, food, beverages, category or dish. For a category or dish copy the name exactly as the owner wrote it, including spelling and language. Do not correct, translate or complete it; matching happens later. For the others name is null.
+7. A question about how one dish is doing: report dish_details with the name in dish, copied the same way.
+8. Period. For relative phrases (today, yesterday, this week, last week, this month, last month, this year, last 7 days, last 30 days, all time) use kind="named" and never convert them to dates yourself. For a month the owner names ("August", "in July") use kind="month"; a month with no year means the most recent one that has already started. For "since <month or date>" use kind="since" with the first day of that month or that date. For an explicit range use kind="range". For one specific date use kind="day". If the owner gives no period, leave it null: a sensible default is applied and shown to them.
+9. compare_to: {{"kind":"previous"}} for the stretch just before, or a period the owner named. Null when nothing is being compared.
+10. Follow-ups. A message is a follow-up only when it cannot stand on its own: a fragment such as "and September?", "what about coffee?", "last week instead", "top 5", or a bare dish name answering a clarification. For those, return the previous plan with only that change. A complete new question ("when are we busiest?", "how much GST this month?") stands alone: plan it fresh and do not inherit the previous period, scope or dish.
+11. The owner may write in Hindi, Hinglish (Roman-script Hindi) or English. Understand all three. Keep names as written. "kal" means yesterday unless the sentence is about the future.
+12. action="answer" with blocks and message null. Use action="clarify" only when the question could mean two quite different things; put one short question in message and leave blocks empty. Never clarify just because the period is missing.
+13. If the records can't answer it (weather, reviews, staff, forecasts, advice), use action="unsupported" with blocks empty, say in one sentence in message what cannot be done, and put up to two blocks that come nearest in closest. Otherwise closest is empty.
+14. limit: only when the owner asks for a count ("top 5"); otherwise null."""
+
+_PLAN_EXAMPLES = """Examples (question → plan; only fields that aren't null are shown, but you must return them all):
+
+"cash counter today" → {"action":"answer","blocks":[{"type":"report","report":"cash_counter","period":{"kind":"named","name":"today"}}]}
+"how were sales last week" → {"action":"answer","blocks":[{"type":"report","report":"sales_summary","period":{"kind":"named","name":"last_week"}},{"type":"trend","measure":"sales","period":{"kind":"named","name":"last_week"},"compare_to":{"kind":"previous"}}]}
+"compare August and September" → {"action":"answer","blocks":[{"type":"compare","side_a":{"scope":{"kind":"all"},"period":{"kind":"month","year":{year},"month":8}},"side_b":{"scope":{"kind":"all"},"period":{"kind":"month","year":{year},"month":9}}}]}
+"chai vs coffee this month" → {"action":"answer","blocks":[{"type":"compare","side_a":{"scope":{"kind":"dish","name":"chai"},"period":{"kind":"named","name":"this_month"}},"side_b":{"scope":{"kind":"dish","name":"coffee"},"period":{"kind":"named","name":"this_month"}}}]}
+"which dishes are dying" → {"action":"answer","blocks":[{"type":"ranking","by":"dish","order":"falling","period":{"kind":"named","name":"last_30_days"},"compare_to":{"kind":"previous"}}]}
+"pichle hafte sale kam kyun thi" → {"action":"answer","blocks":[{"type":"trend","measure":"sales","period":{"kind":"named","name":"last_week"},"compare_to":{"kind":"previous"}}]}
+"which dish performed best since august this year" → {"action":"answer","blocks":[{"type":"ranking","by":"dish","order":"top","period":{"kind":"since","start":"{august_first}"}}]}
+(previous plan: dish_details, dish "masala chai", period this_month) "and last month?" → {"action":"answer","blocks":[{"type":"report","report":"dish_details","dish":"masala chai","period":{"kind":"named","name":"last_month"}}]}
+"which dish sells best on rainy days" → {"action":"unsupported","message":"I have no weather records.","closest":[{"type":"ranking","by":"dish","order":"top"}]}"""
+
+
+def build_plan_prompt(today: date) -> str:
+    year = today.year
+    august = date(year if today.month >= 8 else year - 1, 8, 1)
+    examples = _PLAN_EXAMPLES.replace("{august_first}", august.isoformat()).replace("{year}", str(august.year))
+    return (
+        _PLAN_RULES.format(catalogue=catalogue_for_prompt(skip=_NOT_OFFERED))
+        + "\n\n"
+        + examples
+        + f"\n\nToday is {today:%A %-d %B %Y} (IST)."
+    )
+
+
+def build_plan_message(question: str, previous: AskPlan | None, previous_question: str | None) -> str:
+    if previous is None:
+        return f"Question: {question}"
+    parts = [f"Previous question: {previous_question}"] if previous_question else []
+    parts.append(f"Previous plan: {previous.model_dump_json(exclude_none=True)}")
+    parts.append(f"Question: {question}")
+    return "\n".join(parts)
