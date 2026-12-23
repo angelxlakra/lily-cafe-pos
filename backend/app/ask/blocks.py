@@ -7,7 +7,7 @@ comparison at the same point, so running a block needs no further decisions.
 """
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from itertools import pairwise
 from typing import Any
@@ -151,6 +151,12 @@ def prepare(db: Session, blocks: list[BlockOut], now: datetime) -> list[ReadyBlo
         raise Clarify("That isn't a real date. Which day or month would you like?") from error
     except PeriodError as error:
         raise Clarify(str(error)) from error
+    # A comparison may have turned itself round, and its note has to run the same way.
+    pair = next((b.sides for b in ready if b.sides and b.sides[0].scope == b.sides[1].scope), None)
+    if pair:
+        a, b = pair
+        same = {"scope": a.scope, "period": a.period, "compare_to": b.period}
+        ready = [replace(block, **same) if block.type == "what_changed" else block for block in ready]
     # "This month" and "December" can turn out to be one block.
     asked = [as_plan(block) for block in ready]
     return [block for i, block in enumerate(ready) if asked[i] not in asked[:i]]

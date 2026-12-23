@@ -134,29 +134,32 @@ def _movers(now: list[Slice], before: list[Slice], days: list[date], days_before
         share, usual = moved / change, was / total
         return share >= MOVER_SHARE and share * (1 - usual) > STANDS_OUT * usual * (1 - share)
 
-    def most(kind: str, key: Callable[[Slice], str], others: str, any_of: str) -> _Mover | None:
+    def most(kind: str, key: Callable[[Slice], str], any_of: str = "") -> _Mover | None:
         this, that = _added(now, key), _added(before, key)
         moved = {name: this[name] - that[name] for name in sorted(this.keys() | that.keys())}
         ranked = sorted(moved, key=lambda name: moved[name] / change, reverse=True)
         name = next((n for n in ranked if stands_out(moved[n], that[n])), None)
         if name is None:
             return None
-        how = f"the most of any {any_of}" if name == ranked[0] else f"faster than {others}"
+        how = f"the most of any {any_of}" if name == ranked[0] else "faster than the rest"
         return _Mover(kind, name, moved[name], f"{name} {verb} {how}")
 
-    dish = most("dish", lambda s: s.dish, "the other dishes", "dish")
-    category = most("category", lambda s: s.category, "the other categories", "category")
+    dish = most("dish", lambda s: s.dish, "dish")
+    category = most("category", lambda s: s.category, "category")
     if dish and category:
         inside = {s.category for s in (*now, *before) if s.dish == dish.name}
         if category.name in inside and dish.change / category.change >= 0.5:
             category = None
 
     # Nearly everything is eaten in, so only parcels are worth naming.
-    parcel = most("parcel", lambda s: "Parcel" if s.parcel else "Dine-in", "", "")
+    parcel = most("parcel", lambda s: "Parcel" if s.parcel else "Dine-in")
     if parcel and parcel.name == "Parcel":
-        dine_in_too = (change - parcel.change) * change > 0
-        how = f"{verb} more than dine-in" if dine_in_too else f"{verb} and dine-in didn't"
-        parcel = replace(parcel, text=f"Parcel sales {how}")
+        dine_in = change - parcel.change
+        if dine_in * change <= 0:
+            how = "and dine-in didn't"
+        else:
+            how = "more than dine-in" if abs(parcel.change) > abs(dine_in) else "faster than dine-in"
+        parcel = replace(parcel, text=f"Parcel sales {verb} {how}")
     else:
         parcel = None
 
@@ -164,7 +167,7 @@ def _movers(now: list[Slice], before: list[Slice], days: list[date], days_before
         _weekdays(now, before, days, days_before, stands_out, change),
         [dish],
         [category],
-        [most("time", lambda s: s.part, "the rest of the day", "time of day")],
+        [most("time", lambda s: s.part, "time of day")],
         [parcel],
     ]
     found = [[m for m in kind if m] for kind in kinds]
@@ -185,7 +188,7 @@ def _weekdays(now, before, days, days_before, stands_out, change) -> list[_Mover
         was = sum(that[d] for d in on_before)
         moved = sum(this[d] for d in on) - was / len(on_before) * len(on)
         if stands_out(moved, was):
-            one = len(on) == 1
+            one = len(on) == len(on_before) == 1  # else the change is against an average
             found.append(
                 _Mover(
                     "weekday",
@@ -193,7 +196,7 @@ def _weekdays(now, before, days, days_before, stands_out, change) -> list[_Mover
                     moved,
                     f"{on[0]:%A %-d %b}" if one else f"{on[0]:%A}s",
                     on[0] if one else None,
-                    on_before[0] if one and len(on_before) == 1 else None,
+                    on_before[0] if one else None,
                 )
             )
     return sorted(found, key=lambda m: -abs(m.change))[:2]

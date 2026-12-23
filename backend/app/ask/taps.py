@@ -345,8 +345,8 @@ def _open_line(block: ReadyBlock, line: dict, now: datetime) -> dict | None:
         return _tap(ScopeOut(kind=line["kind"], name=line["name"]), plan.period, plan.compare_to, now)
     if line["date"] is None:
         return None
-    earlier = DayOut(kind="day", date=line["previous_date"]) if line["previous_date"] else _PREVIOUS
-    return _tap(_scope_out(block.scope), DayOut(kind="day", date=line["date"]), earlier, now)
+    this, earlier = (DayOut(kind="day", date=line[key]) for key in ("date", "previous_date"))
+    return _tap(_scope_out(block.scope), this, earlier, now)
 
 
 def _open_dates(block: ReadyBlock, size: str, first: str | None, now: datetime) -> dict | None:

@@ -493,6 +493,16 @@ def test_what_changed_after_two_periods(week):
     assert (a.side_a.period, a.side_b.period) == (b.period, b.compare_to)
 
 
+def test_what_changed_goes_the_same_way_as_the_comparison(week):
+    # The comparison turns itself round to run forwards, so the note has to as well.
+    early, late = dates("2026-12-07", "2026-12-13"), LAST_WEEK
+    pair = block("compare", side_a=side(early), side_b=side(late))
+    answer = shown(week, pair, block("what_changed", period=early, compare_to=late))
+    a, b = answer.plan.blocks
+    assert (b.period, b.compare_to) == (a.side_a.period, a.side_b.period)
+    assert of(answer, "what_changed").data["change_rupees"] < 0
+
+
 def test_what_changed_can_be_sent_back(week):
     answer = shown(week, *WHY)
     again = show(week, answer.plan, now=NOW)

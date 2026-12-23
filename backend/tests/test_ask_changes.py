@@ -141,6 +141,15 @@ def test_a_month_of_bad_tuesdays(db_session, menu):
     assert (line["text"], line["date"]) == ("Tuesdays", None)
 
 
+def test_one_monday_against_two_names_no_date(db_session, menu):
+    # 1-10 December has one Monday; 1-10 November has two.
+    trade(db_session, menu, date(2026, 11, 1), days=10)
+    trade(db_session, menu, date(2026, 12, 1), days=10, special={6: {13: 1}})
+    period, earlier = days(date(2026, 12, 1), date(2026, 12, 10)), days(date(2026, 11, 1), date(2026, 11, 10))
+    (line,) = [x for x in found(db_session, period=period, earlier=earlier)["lines"] if x["kind"] == "weekday"]
+    assert (line["text"], line["date"]) == ("Mondays", None)
+
+
 def test_one_falling_dish_hides_its_category(db_session, menu):
     trade(db_session, menu, LAST)
     trade(db_session, menu, THIS, lines=USUAL | {"chai": 0})
@@ -152,7 +161,7 @@ def test_a_smaller_dish_that_fell_faster(db_session, menu):
     # Ramen loses the most money only by being the biggest dish.
     trade(db_session, menu, LAST, lines={"ramen": 10, "bao": 4, "chai": 12})
     trade(db_session, menu, THIS, lines={"ramen": 8, "bao": 4, "chai": 2})
-    assert texts(found(db_session), "dish") == ["Masala Chai fell faster than the other dishes"]
+    assert texts(found(db_session), "dish") == ["Masala Chai fell faster than the rest"]
 
 
 def test_a_category_that_fell_across_its_dishes(db_session, menu):
@@ -175,6 +184,14 @@ def test_parcels(db_session, menu, dine_in, said):
     trade(db_session, menu, LAST, hours={13: 3}, parcel=True)
     trade(db_session, menu, THIS, hours={13: dine_in})
     assert texts(found(db_session), "parcel") == [said]
+
+
+def test_parcels_that_fell_faster_but_not_by_more(db_session, menu):
+    trade(db_session, menu, LAST, hours={13: 18})
+    trade(db_session, menu, LAST, hours={13: 2}, parcel=True)
+    trade(db_session, menu, THIS, hours={13: 16})
+    trade(db_session, menu, THIS, hours={13: 1}, parcel=True)
+    assert texts(found(db_session), "parcel") == ["Parcel sales fell faster than dine-in"]
 
 
 def test_dine_in_is_not_news(db_session, menu):
