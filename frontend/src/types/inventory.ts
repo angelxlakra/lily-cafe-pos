@@ -70,6 +70,7 @@ export type CountMode = 'number' | 'presence';
 
 export interface InventoryItemCreate {
   name: string;
+  brand?: string;
   unit: string;
   current_quantity: number;
   min_threshold: number;

@@ -126,6 +126,11 @@ and deployed.
 - Broken customer-name editor on the waiter Active Orders screen
 - `app_settings` table created on init; guards in `get_int`/`get_float`
 - `dotenv` import made optional in the migration script (not available on Fly.io)
+- One item with stock below zero no longer locks Save for the whole items table
+- An item can't be added, imported or renamed to a name already in use, whatever the
+  capitals or category. Two brands of the same thing are still two items, and "Add item"
+  has a Brand box. Adding a retired item's name now says to restore it
+- Adding an item with a cost of 0 no longer shows an error after saving it
 
 ---
 

@@ -476,6 +476,7 @@ function DraftCard({ draft, busy, edit, patchLine, removeLine, addedItem, kind, 
   };
   const overview = useOverview();
   const createItem = useCreateItem();
+  const restoreItem = useUpdateItem();
   const save = useSaveRecipe();
   const [madeUnit, setMadeUnit] = useState('g');
   const [changingKind, setChangingKind] = useState(false);
@@ -548,7 +549,14 @@ function DraftCard({ draft, busy, edit, patchLine, removeLine, addedItem, kind, 
   const createMade = async () => {
     if (!subject.name) return;
     try {
-      const item = await createItem.mutateAsync({ name: subject.name, unit: madeUnit, current_quantity: 0, min_threshold: 0 });
+      // Undo retires what Create added, and a retired name can't be added again: bring that one back.
+      const name = subject.name.trim().toLowerCase();
+      const { items: all } = await inventoryApi.getItems({ is_active: false });
+      const retired = all.find(i => !i.is_active && i.name.trim().toLowerCase() === name);
+      const unused = retired && !retired.has_recipe && Number(retired.current_quantity) === 0;
+      const item = retired
+        ? await restoreItem.mutateAsync({ id: retired.id, data: { is_active: true, ...(unused ? { unit: madeUnit } : {}) } })
+        : await createItem.mutateAsync({ name: subject.name, unit: madeUnit, current_quantity: 0, min_threshold: 0 });
       chooseSubject({ item_id: item.id });
       addedItem(item, now => ({ ...now, subject }));
     } catch (e) { toast.error(describeApiError(e)); }
@@ -636,7 +644,7 @@ function DraftCard({ draft, busy, edit, patchLine, removeLine, addedItem, kind, 
             {subject.kind === 'made' && subject.can_create && (
               <p>
                 <select aria-label="Unit" value={madeUnit} onChange={e => setMadeUnit(e.target.value)}>{UNITS.map(u => <option key={u}>{u}</option>)}</select>{' '}
-                <button type="button" className="btn ghost" disabled={createItem.isPending} onClick={() => void createMade()}>Create “{subject.name}”</button>
+                <button type="button" className="btn ghost" disabled={createItem.isPending || restoreItem.isPending} onClick={() => void createMade()}>Create “{subject.name}”</button>
               </p>
             )}
           </div>

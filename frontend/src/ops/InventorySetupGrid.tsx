@@ -22,12 +22,9 @@ import { costingKeys } from '../hooks/useCosting';
 import { describeApiError } from '../utils/apiError';
 import { formatQty, parseQty } from '../utils/countQuantity';
 import { editText, formatPackPrice, parseTyped, showPack } from './packPrice';
+import { applies, blockingError, isDirty, NUMERIC, type Cells, type Field } from './setupCells';
 import type { BulkItemUpdate, InventoryCategory, InventoryItem, Vendor } from '../types/inventory';
 
-type Field =
-  | 'category_id' | 'name' | 'brand' | 'count_mode' | 'current_quantity' | 'unit'
-  | 'pack_size' | 'pack_unit' | 'min_threshold' | 'cost_per_unit' | 'default_vendor_id';
-type Cells = Record<Field, string>;
 type RowState = { cells: Cells; retired: boolean };
 
 const TICK_WIDTH = 44;
@@ -48,9 +45,6 @@ const COLUMNS: { field: Field; label: string; width: number; left?: number; nume
   { field: 'default_vendor_id', label: 'Vendor', width: 180 },
 ];
 const NEW_VENDOR = '__new__';
-const NUMERIC = new Set(COLUMNS.filter(c => c.numeric).map(c => c.field));
-// A yes/no item has none of these; the server sets them.
-const NOT_FOR_PRESENCE = new Set<Field>(['unit', 'pack_size', 'pack_unit', 'min_threshold', 'cost_per_unit']);
 const MODE_LABEL: Record<string, string> = { number: 'Number', presence: 'Yes / no' };
 const UNITS = ['pcs', 'kg', 'g', 'L', 'ml', 'bottle', 'tin', 'pkt', 'portion', 'box'];
 
@@ -88,27 +82,12 @@ function toCells(item: InventoryItem): Cells {
   };
 }
 
-/** Compare what a cell means, so "46" and "46.0" aren't a change. */
-function norm(field: Field, value: string): string {
-  const text = value.trim();
-  if (NUMERIC.has(field) && text !== '') return String(parseQty(text) ?? text);
-  if (field === 'cost_per_unit' && text !== '') {
-    // Unit-free on purpose: a bare price left alone through a g -> kg change isn't an edit.
-    const pack = parseTyped(text, '');
-    return pack ? `${pack.price}/${pack.quantity}${pack.unit.toLowerCase()}` : text;
-  }
-  return text;
-}
-
 // g <-> kg and ml <-> L: the server converts stock, alert level and price on Save.
 const KIND: Record<string, string> = { g: 'mass', kg: 'mass', ml: 'volume', l: 'volume' };
 function convertsUnit(original: Cells, cells: Cells): boolean {
   const from = original.unit.trim().toLowerCase(), to = cells.unit.trim().toLowerCase();
   return from !== to && KIND[from] !== undefined && KIND[from] === KIND[to];
 }
-
-const isDirty = (field: Field, original: Cells, cells: Cells) => norm(field, original[field]) !== norm(field, cells[field]);
-const applies = (field: Field, cells: Cells) => cells.count_mode !== 'presence' || !NOT_FOR_PRESENCE.has(field);
 
 /** Beside a price box: "/kg" for a bare price, the normalized rate ("₹145/kg") for a pack price. */
 function priceSuffix(cells: Cells): string {
@@ -122,22 +101,6 @@ function priceSuffix(cells: Cells): string {
 function priceLabel(cells: Cells): string {
   const pack = parseTyped(cells.cost_per_unit, cells.unit.trim() || 'unit');
   return pack ? `${formatPackPrice(pack.price, pack.quantity, pack.unit)}` : cells.cost_per_unit;
-}
-
-function cellError(field: Field, cells: Cells): string | null {
-  if (!applies(field, cells)) return null;
-  const text = cells[field].trim();
-  if (field === 'name' || field === 'unit') return text ? null : 'Required';
-  if (field === 'brand' && text.length > 100) return 'Too long';
-  if (field === 'pack_unit' && !text && cells.pack_size.trim()) return 'Needs a unit';
-  if (field === 'pack_size' && !text && cells.pack_unit.trim()) return 'Needs a size';
-  if (field === 'cost_per_unit') return !text || text === '0' || parseTyped(text, cells.unit.trim()) ? null : 'Like 58, or 58 / 400 g';
-  if (!NUMERIC.has(field)) return null;
-  if (text === '') return field === 'current_quantity' || field === 'min_threshold' ? 'Required' : null;
-  const value = parseQty(text);
-  if (value === null || value < 0) return 'Not a number';
-  if (field === 'pack_size' && value === 0) return 'Must be above 0';
-  return null;
 }
 
 function toUpdate(id: number, original: Cells, row: RowState): BulkItemUpdate | null {
@@ -258,7 +221,7 @@ export default function InventorySetupGrid({ onDone }: { onDone: () => void }) {
       cells += changedCells;
       if (changedCells) items++;
       if (row.retired) retired++;
-      if (!row.retired) errors += COLUMNS.filter(({ field }) => cellError(field, row.cells)).length;
+      if (!row.retired) errors += COLUMNS.filter(({ field }) => blockingError(field, original, row.cells)).length;
       if (!row.retired && applies('unit', row.cells) && convertsUnit(original, row.cells)) conversions++;
       const update = toUpdate(id, original, row);
       if (update) updates.push(update);
@@ -417,6 +380,7 @@ export default function InventorySetupGrid({ onDone }: { onDone: () => void }) {
 
   const save = useMutation({
     mutationFn: () => inventoryApi.bulkUpdateItems(summary.updates),
+    onMutate: () => setNotice(null),
     onSuccess: async result => {
       const fresh = await refetch();
       if (fresh.data) load(fresh.data.items);
@@ -428,6 +392,7 @@ export default function InventorySetupGrid({ onDone }: { onDone: () => void }) {
 
   const revertAll = () => {
     if (base) load(base);
+    save.reset();
     setNotice('Reverted every change.');
   };
 
@@ -490,7 +455,7 @@ export default function InventorySetupGrid({ onDone }: { onDone: () => void }) {
             : `${visibleIds.length} of ${base.length} items · no changes`}
         </span>
         {summary.errors > 0 && (
-          <span className="bad">{summary.errors} cell{summary.errors === 1 ? '' : 's'} need fixing before Save</span>
+          <span className="bad">{summary.errors} cell{summary.errors === 1 ? '' : 's'} {summary.errors === 1 ? 'needs' : 'need'} fixing before Save</span>
         )}
         {summary.conversions > 0 && (
           <span>
@@ -631,7 +596,7 @@ const GridRow = memo(function GridRow({ id, index, original, row, selected, lock
       {COLUMNS.map(column => {
         const { field } = column;
         const changed = isDirty(field, original, cells);
-        const error = !retired && cellError(field, cells);
+        const error = !retired && blockingError(field, original, cells);
         const sticky = column.left !== undefined;
         const label = `${cells.name} ${column.label}`;
         const common = {
@@ -654,7 +619,7 @@ const GridRow = memo(function GridRow({ id, index, original, row, selected, lock
             : field === 'cost_per_unit' && cells[field] !== '' ? priceLabel(cells)
             : column.numeric && cells[field] !== '' ? formatQty(cells[field]) : cells[field];
           // Focusable so a paste can start here; locked columns are skipped, not written.
-          content = <span data-row={index} data-field={field} tabIndex={-1} className={`ro${column.numeric ? ' num' : ''}`}>{text}</span>;
+          content = <span data-row={index} data-field={field} tabIndex={-1} aria-invalid={error ? true : undefined} title={error || undefined} className={`ro${column.numeric ? ' num' : ''}`}>{text}</span>;
         } else if (field === 'category_id') {
           content = (
             <select {...common} value={cells[field]} onChange={e => onCell(id, field, e.target.value)}>
