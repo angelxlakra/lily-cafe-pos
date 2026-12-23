@@ -141,6 +141,38 @@ def on_menu(db: Session, by: Literal["dish", "category"], scope: Scope = ALL) ->
     return {name for (name,) in query.filter(MenuItem.is_available.is_(True), *_in_scope(scope))}
 
 
+@dataclass(frozen=True)
+class Slice:
+    """Item sales before GST for one dish, on one day, in one part of it."""
+
+    day: date
+    part: str
+    dish: str
+    category: str
+    parcel: bool
+    sales_paise: int
+
+
+def slices(db: Session, period: ResolvedPeriod, scope: Scope = ALL) -> list[Slice]:
+    """Order lines in small enough pieces to add up any way."""
+    when = to_ist_timestamp(Order.created_at)
+    keys = (func.date(when), extract("hour", when), MenuItem.name, Category.name, OrderItem.is_parcel)
+    return [
+        Slice(date.fromisoformat(day), _part_of(int(hour)), dish, category, bool(parcel), int(sales or 0))
+        for day, hour, dish, category, parcel, sales, *_ in _lines(db, period, scope, *keys).group_by(*keys)
+    ]
+
+
+def _part_of(hour: int) -> str:
+    return next(name for name, start in reversed(_PARTS.items()) if hour >= start)
+
+
+def cancelled_paise(db: Session, period: ResolvedPeriod) -> int:
+    """What cancelled orders would have come to, before GST."""
+    in_period = get_time_filter(period.start_utc, period.end_utc)
+    return db.query(func.sum(Order.subtotal)).filter(Order.status == OrderStatus.CANCELED, *in_period).scalar() or 0
+
+
 def open_orders(db: Session, period: ResolvedPeriod) -> int:
     """Orders taken but not paid yet. No figure counts them."""
     return (
