@@ -25,7 +25,7 @@ export default function AnalyticsPage() {
         <div className={`${dashboard ? 'mb-6' : 'mb-2'} flex flex-col md:flex-row md:items-center justify-between gap-4 flex-shrink-0`}>
           {dashboard && (
             <div>
-              <h1 className="font-heading heading-display text-coffee-brown mb-2">Analytics Dashboard</h1>
+              <h1 className="text-coffee-brown mb-2">Analytics Dashboard</h1>
               <p className="text-neutral-text-light">View sales, revenue, and performance metrics</p>
             </div>
           )}

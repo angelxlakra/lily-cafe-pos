@@ -58,7 +58,7 @@ export default function KeyboardShortcutsHelp() {
             </div>
             <h2
               id="shortcuts-title"
-              className="text-2xl font-heading font-bold text-neutral-text-dark dark:text-neutral-text-light"
+              className="text-neutral-text-dark dark:text-neutral-text-light"
             >
               Keyboard Shortcuts
             </h2>

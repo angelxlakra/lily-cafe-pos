@@ -82,7 +82,7 @@ export default function MenuList({
             className="space-y-3"
           >
             {/* Category Header */}
-            <h2 className="text-lg font-semibold text-coffee-brown sticky top-0 bg-neutral-background py-2 z-10">
+            <h2 className="text-coffee-brown sticky top-0 bg-neutral-background py-2 z-10">
               {category}
             </h2>
 

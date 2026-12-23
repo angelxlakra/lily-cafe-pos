@@ -293,14 +293,14 @@ export default function AnalyticsDashboard() {
         {!isLoading && (
           <div className="space-y-6">
             {/* Order Statistics Cards - Always Visible */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
               {/* Total Revenue Card */}
               <div className="bg-gradient-to-br from-coffee-brown to-coffee-dark p-6 rounded-lg shadow-md">
                 <div className="flex items-center justify-between mb-2">
                   <h3 className="text-sm font-medium" style={{ color: 'rgba(255, 255, 255, 0.9)' }}>Total Revenue</h3>
                   <Wallet size={24} weight="duotone" style={{ color: 'rgba(255, 255, 255, 0.8)' }} />
                 </div>
-                <p className="text-3xl font-bold mb-1 text-white">
+                <p className="text-2xl font-bold mb-1 text-white">
                   {formatCurrency(revenueData?.total_revenue || 0)}
                 </p>
                 {revenueChange !== 0 && (
@@ -317,7 +317,7 @@ export default function AnalyticsDashboard() {
                   <h3 className="text-sm font-medium" style={{ color: chart.muted }}>Total Orders</h3>
                   <Receipt size={24} weight="duotone" className="text-info" />
                 </div>
-                <p className="text-3xl font-bold mb-1" style={{ color: chart.ink }}>
+                <p className="text-2xl font-bold mb-1" style={{ color: chart.ink }}>
                   {orderStats?.completed_orders || 0}
                 </p>
                 <p className="text-sm" style={{ color: chart.muted }}>
@@ -331,7 +331,7 @@ export default function AnalyticsDashboard() {
                   <h3 className="text-sm font-medium" style={{ color: chart.muted }}>Avg Order Value</h3>
                   <ChartLine size={24} weight="duotone" className="text-lily-ink" />
                 </div>
-                <p className="text-3xl font-bold mb-1" style={{ color: chart.ink }}>
+                <p className="text-2xl font-bold mb-1" style={{ color: chart.ink }}>
                   {formatCurrency(orderStats?.average_order_value || 0)}
                 </p>
                 <p className="text-sm" style={{ color: chart.muted }}>
@@ -345,7 +345,7 @@ export default function AnalyticsDashboard() {
                   <h3 className="text-sm font-medium" style={{ color: chart.muted }}>Peak Hour</h3>
                   <Clock size={24} weight="duotone" className="text-warning" />
                 </div>
-                <p className="text-3xl font-bold mb-1" style={{ color: chart.ink }}>
+                <p className="text-2xl font-bold mb-1" style={{ color: chart.ink }}>
                   {orderStats?.peak_hours?.[0]?.hour || 0}:00
                 </p>
                 <p className="text-sm" style={{ color: chart.muted }}>
@@ -359,7 +359,7 @@ export default function AnalyticsDashboard() {
               <div className="p-6 rounded-lg shadow-md border border-neutral-border" style={{ backgroundColor: chart.surface }}>
                 <div className="flex items-center gap-2 mb-4">
                   <Calendar size={24} weight="duotone" className="text-coffee-brown dark:text-gray-300" />
-                  <h2 className="font-heading text-xl" style={{ color: chart.ink }}>
+                  <h2 style={{ color: chart.ink }}>
                     Yearly Activity
                   </h2>
                 </div>
@@ -379,7 +379,7 @@ export default function AnalyticsDashboard() {
               <div className="p-6 rounded-lg shadow-md border border-neutral-border" style={{ backgroundColor: chart.surface }}>
                 <div className="flex items-center gap-2 mb-4">
                   <ChartLine size={24} weight="duotone" className="text-coffee-brown dark:text-gray-300" />
-                  <h2 className="font-heading text-xl" style={{ color: chart.ink }}>Revenue Trend</h2>
+                  <h2 style={{ color: chart.ink }}>Revenue Trend</h2>
                 </div>
 
                 {revenueTrendData.length > 0 ? (
@@ -430,7 +430,7 @@ export default function AnalyticsDashboard() {
               <div className="p-6 rounded-lg shadow-md border border-neutral-border" style={{ backgroundColor: chart.surface }}>
                 <div className="flex items-center gap-2 mb-4">
                   <SquaresFour size={24} weight="duotone" className="text-coffee-brown dark:text-gray-300" />
-                  <h2 className="font-heading text-xl" style={{ color: chart.ink }}>Busy Times</h2>
+                  <h2 style={{ color: chart.ink }}>Busy Times</h2>
                 </div>
                 
                 {heatmapData?.data && heatmapData.data.length > 0 ? (
@@ -450,7 +450,7 @@ export default function AnalyticsDashboard() {
                   <div className="flex items-center justify-between mb-4">
                     <div className="flex items-center gap-2">
                       <Package size={24} weight="duotone" className="text-coffee-brown dark:text-gray-300" />
-                      <h2 className="font-heading text-xl" style={{ color: chart.ink }}>Top Dishes</h2>
+                      <h2 style={{ color: chart.ink }}>Top Dishes</h2>
                     </div>
 
                     {/* View Toggle */}
@@ -647,7 +647,7 @@ export default function AnalyticsDashboard() {
                 <div className="p-6 rounded-lg shadow-md border border-neutral-border" style={{ backgroundColor: chart.surface }}>
                   <div className="flex items-center gap-2 mb-4">
                     <ChartBar size={24} weight="duotone" className="text-coffee-brown dark:text-gray-300" />
-                    <h2 className="font-heading text-xl" style={{ color: chart.ink }}>Revenue by Category</h2>
+                    <h2 style={{ color: chart.ink }}>Revenue by Category</h2>
                   </div>
 
                   {categoryRevenueData.length > 0 ? (
@@ -696,7 +696,7 @@ export default function AnalyticsDashboard() {
               <div className="p-6 rounded-lg shadow-md border border-neutral-border" style={{ backgroundColor: chart.surface }}>
                 <div className="flex items-center gap-2 mb-4">
                   <Wallet size={24} weight="duotone" className="text-coffee-brown dark:text-gray-300" />
-                  <h2 className="font-heading text-xl" style={{ color: chart.ink }}>
+                  <h2 style={{ color: chart.ink }}>
                     Revenue by Payment Method
                   </h2>
                 </div>
@@ -771,40 +771,40 @@ export default function AnalyticsDashboard() {
             {/* --- Sales Performance Section --- */}
             {(visibleCharts.categoryTreemap || visibleCharts.productBubble || visibleCharts.revenueStacked || visibleCharts.revenueWaterfall || visibleCharts.paymentRadial) && (
              <div className="space-y-6">
-                 <h2 className="text-2xl font-bold font-heading" style={{ color: chart.ink }}>Sales Performance</h2>
+                 <h2 style={{ color: chart.ink }}>Sales Performance</h2>
                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                      
                      {visibleCharts.categoryTreemap && (
                          <div className="p-6 rounded-lg shadow-md border border-neutral-border col-span-1 lg:col-span-2" style={{ backgroundColor: chart.surface }}>
-                             <h3 className="text-lg font-bold mb-4" style={{ color: chart.ink }}>Category Composition</h3>
+                             <h3 className="font-heading text-lg mb-4" style={{ color: chart.ink }}>Category Composition</h3>
                              <CategoryTreemap dateRange={dateRange} />
                          </div>
                      )}
 
                      {visibleCharts.revenueStacked && (
                          <div className="p-6 rounded-lg shadow-md border border-neutral-border" style={{ backgroundColor: chart.surface }}>
-                             <h3 className="text-lg font-bold mb-4" style={{ color: chart.ink }}>Revenue Composition Trend</h3>
+                             <h3 className="font-heading text-lg mb-4" style={{ color: chart.ink }}>Revenue Composition Trend</h3>
                              <RevenueStackedArea dateRange={dateRange} />
                          </div>
                      )}
 
                      {visibleCharts.revenueWaterfall && (
                          <div className="p-6 rounded-lg shadow-md border border-neutral-border" style={{ backgroundColor: chart.surface }}>
-                             <h3 className="text-lg font-bold mb-4" style={{ color: chart.ink }}>Revenue Breakdown (Waterfall)</h3>
+                             <h3 className="font-heading text-lg mb-4" style={{ color: chart.ink }}>Revenue Breakdown (Waterfall)</h3>
                              <RevenueWaterfall date={dateRange.start} />
                          </div>
                      )}
 
                      {visibleCharts.productBubble && (
                          <div className="p-6 rounded-lg shadow-md border border-neutral-border" style={{ backgroundColor: chart.surface }}>
-                             <h3 className="text-lg font-bold mb-4" style={{ color: chart.ink }}>Product Matrix</h3>
+                             <h3 className="font-heading text-lg mb-4" style={{ color: chart.ink }}>Product Matrix</h3>
                              <ProductBubbleChart dateRange={dateRange} />
                          </div>
                      )}
 
                      {visibleCharts.paymentRadial && (
                          <div className="p-6 rounded-lg shadow-md border border-neutral-border" style={{ backgroundColor: chart.surface }}>
-                             <h3 className="text-lg font-bold mb-4" style={{ color: chart.ink }}>Payment Trends</h3>
+                             <h3 className="font-heading text-lg mb-4" style={{ color: chart.ink }}>Payment Trends</h3>
                              <PaymentRadialBar dateRange={dateRange} />
                          </div>
                      )}
@@ -815,47 +815,47 @@ export default function AnalyticsDashboard() {
             {/* --- Order Insights Section --- */}
             {(visibleCharts.orderFunnel || visibleCharts.orderStatusStream || visibleCharts.orderSankey || visibleCharts.orderTimeline || visibleCharts.dayRadar || visibleCharts.orderValueBox) && (
                 <div className="space-y-6">
-                    <h2 className="text-2xl font-bold font-heading" style={{ color: chart.ink }}>Order Insights</h2>
+                    <h2 style={{ color: chart.ink }}>Order Insights</h2>
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
 
                         {visibleCharts.orderSankey && (
                             <div className="p-6 rounded-lg shadow-md border border-neutral-border col-span-1 lg:col-span-2" style={{ backgroundColor: chart.surface }}>
-                                <h3 className="text-lg font-bold mb-4" style={{ color: chart.ink }}>Category to Payment Flow</h3>
+                                <h3 className="font-heading text-lg mb-4" style={{ color: chart.ink }}>Category to Payment Flow</h3>
                                 <OrderSankey dateRange={dateRange} />
                             </div>
                         )}
 
                         {visibleCharts.orderTimeline && (
                             <div className="p-6 rounded-lg shadow-md border border-neutral-border col-span-1 lg:col-span-2" style={{ backgroundColor: chart.surface }}>
-                                <h3 className="text-lg font-bold mb-4" style={{ color: chart.ink }}>Order Timeline (Gantt)</h3>
+                                <h3 className="font-heading text-lg mb-4" style={{ color: chart.ink }}>Order Timeline (Gantt)</h3>
                                 <OrderTimeline date={dateRange.start} />
                             </div>
                         )}
 
                         {visibleCharts.orderFunnel && (
                             <div className="p-6 rounded-lg shadow-md border border-neutral-border" style={{ backgroundColor: chart.surface }}>
-                                <h3 className="text-lg font-bold mb-4" style={{ color: chart.ink }}>Order Completion Funnel</h3>
+                                <h3 className="font-heading text-lg mb-4" style={{ color: chart.ink }}>Order Completion Funnel</h3>
                                 <FunnelChart dateRange={dateRange} />
                             </div>
                         )}
                         
                         {visibleCharts.orderStatusStream && (
                             <div className="p-6 rounded-lg shadow-md border border-neutral-border" style={{ backgroundColor: chart.surface }}>
-                                <h3 className="text-lg font-bold mb-4" style={{ color: chart.ink }}>Order Status Flow</h3>
+                                <h3 className="font-heading text-lg mb-4" style={{ color: chart.ink }}>Order Status Flow</h3>
                                 <OrderStatusStream dateRange={dateRange} />
                             </div>
                         )}
 
                         {visibleCharts.dayRadar && (
                             <div className="p-6 rounded-lg shadow-md border border-neutral-border" style={{ backgroundColor: chart.surface }}>
-                                <h3 className="text-lg font-bold mb-4" style={{ color: chart.ink }}>Daily Performance Radar</h3>
+                                <h3 className="font-heading text-lg mb-4" style={{ color: chart.ink }}>Daily Performance Radar</h3>
                                 <DayOfWeekRadar dateRange={dateRange} />
                             </div>
                         )}
 
                         {visibleCharts.orderValueBox && (
                             <div className="p-6 rounded-lg shadow-md border border-neutral-border" style={{ backgroundColor: chart.surface }}>
-                                <h3 className="text-lg font-bold mb-4" style={{ color: chart.ink }}>Order Value Distribution</h3>
+                                <h3 className="font-heading text-lg mb-4" style={{ color: chart.ink }}>Order Value Distribution</h3>
                                 <OrderValueBoxPlot dateRange={dateRange} />
                             </div>
                         )}
@@ -866,26 +866,26 @@ export default function AnalyticsDashboard() {
             {/* --- Inventory Section --- */}
             {(visibleCharts.inventoryTreemap || visibleCharts.inventoryWaterfall || visibleCharts.itemQuantityBox) && (
                 <div className="space-y-6">
-                    <h2 className="text-2xl font-bold font-heading" style={{ color: chart.ink }}>Inventory & Items</h2>
+                    <h2 style={{ color: chart.ink }}>Inventory & Items</h2>
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                         
                         {visibleCharts.inventoryTreemap && (
                             <div className="p-6 rounded-lg shadow-md border border-neutral-border col-span-1 lg:col-span-2" style={{ backgroundColor: chart.surface }}>
-                                <h3 className="text-lg font-bold mb-4" style={{ color: chart.ink }}>Inventory Value Map</h3>
+                                <h3 className="font-heading text-lg mb-4" style={{ color: chart.ink }}>Inventory Value Map</h3>
                                 <InventoryTreemap />
                             </div>
                         )}
 
                         {visibleCharts.inventoryWaterfall && (
                             <div className="p-6 rounded-lg shadow-md border border-neutral-border" style={{ backgroundColor: chart.surface }}>
-                                <h3 className="text-lg font-bold mb-4" style={{ color: chart.ink }}>Inventory Value Change</h3>
+                                <h3 className="font-heading text-lg mb-4" style={{ color: chart.ink }}>Inventory Value Change</h3>
                                 <InventoryWaterfall date={dateRange.start} />
                             </div>
                         )}
 
                         {visibleCharts.itemQuantityBox && (
                             <div className="p-6 rounded-lg shadow-md border border-neutral-border" style={{ backgroundColor: chart.surface }}>
-                                <h3 className="text-lg font-bold mb-4" style={{ color: chart.ink }}>Item Quantity Distribution</h3>
+                                <h3 className="font-heading text-lg mb-4" style={{ color: chart.ink }}>Item Quantity Distribution</h3>
                                 <ItemQuantityBoxPlot dateRange={dateRange} />
                             </div>
                         )}

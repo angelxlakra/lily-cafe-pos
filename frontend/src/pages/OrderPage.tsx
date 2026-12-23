@@ -261,7 +261,7 @@ export default function OrderPage() {
     return (
       <div className="min-h-screen bg-neutral-background flex items-center justify-center p-4">
         <div className="bg-error/10 border border-error rounded-lg p-6 max-w-md">
-          <h2 className="text-lg font-semibold text-error mb-2">
+          <h2 className="text-error mb-2">
             Error Loading Menu
           </h2>
           <p className="text-neutral-text-dark mb-4">
@@ -287,7 +287,7 @@ export default function OrderPage() {
 
       {/* Header */}
       <header className="bg-gradient-primary text-cream p-4 sticky top-0 z-30 shadow-medium">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-3">
           <button
             onClick={() => navigate("/tables")}
             className="flex items-center gap-2 hover:text-cream/80 transition-colors"
@@ -296,10 +296,10 @@ export default function OrderPage() {
             <ArrowLeft size={22} weight="duotone" />
             <span className="font-medium">Back</span>
           </button>
-          <h1 className="text-lg font-semibold">
+          <h1 className="text-xl leading-7 whitespace-nowrap">
             Table {tableNumber}
             {existingOrder && (
-              <span className="ml-2 text-sm font-normal text-cream/80">
+              <span className="ml-2 font-sans text-sm font-normal text-cream/80">
                 (Active Order)
               </span>
             )}

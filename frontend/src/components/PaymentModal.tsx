@@ -181,7 +181,7 @@ export default function PaymentModal({ orderId, onClose }: PaymentModalProps) {
         {/* LEFT COLUMN - Order Summary */}
         <div className="w-full lg:w-5/12 bg-off-white p-8 flex flex-col border-r border-neutral-border">
           <div className="mb-8">
-            <h2 className="text-3xl font-heading font-bold text-coffee-dark mb-6">
+            <h2 className="text-coffee-dark mb-6">
               Payment for Table {order?.table_number}
             </h2>
 
@@ -190,7 +190,7 @@ export default function PaymentModal({ orderId, onClose }: PaymentModalProps) {
               {/* Total Amount Box */}
               <div className="bg-cream rounded-xl p-4 flex flex-col justify-center">
                 <span className="text-neutral-text-light text-sm font-medium mb-1">Total Amount</span>
-                <span className="text-2xl font-bold tabular-nums text-coffee-dark">
+                <span className="text-xl sm:text-2xl font-bold tabular-nums text-coffee-dark">
                   {formatCurrency(shownTotal)}
                 </span>
               </div>
@@ -207,7 +207,7 @@ export default function PaymentModal({ orderId, onClose }: PaymentModalProps) {
                 <span className={`text-sm font-medium mb-1 transition-colors duration-300 ${
                   hasLanded ? 'text-neutral-text-body' : 'text-orange-700 dark:text-warning'
                 }`}>{hasLanded ? 'Fully paid' : 'Remaining'}</span>
-                <span className={`flex items-center gap-2 text-2xl font-bold tabular-nums transition-colors duration-300 ${
+                <span className={`flex items-center gap-2 text-xl sm:text-2xl font-bold tabular-nums transition-colors duration-300 ${
                   hasLanded ? 'text-neutral-text-dark' : 'text-orange-800 dark:text-warning'
                 }`}>
                   {formatCounting(shownRemaining, remaining)}
@@ -308,7 +308,7 @@ export default function PaymentModal({ orderId, onClose }: PaymentModalProps) {
             {/* Payments Added Section - Scrollable if too many items */}
             <div className="flex-shrink min-h-0 overflow-y-auto mb-4 pr-2">
               <div className="flex justify-between items-center mb-4 sticky top-0 bg-neutral-background z-10 py-2">
-                 <h3 className="text-xl font-bold text-coffee-dark">Payments Added</h3>
+                 <h3 className="font-heading text-lg text-coffee-dark">Payments Added</h3>
               </div>
 
               {payments.length === 0 && existingPayments.length === 0 ? (
@@ -353,7 +353,7 @@ export default function PaymentModal({ orderId, onClose }: PaymentModalProps) {
 
             {/* Add Payment Section - Fixed at bottom of content area */}
             <div className="flex-shrink-0 pt-4 border-t border-dashed border-neutral-border">
-               <h3 className="text-lg font-bold text-coffee-dark mb-3">Add Payment</h3>
+               <h3 className="font-heading text-lg text-coffee-dark mb-3">Add Payment</h3>
                
                {/* Payment Methods - Compact Grid */}
                <div className="grid grid-cols-3 gap-3 mb-4" role="radiogroup" aria-label="Payment method">

@@ -100,7 +100,7 @@ export default function Sidebar({ groups, isOwner }: { groups: NavGroup[]; isOwn
         <div className={`h-20 shrink-0 flex items-center gap-3 border-b border-coffee-light relative ${rail ? "justify-center" : "px-6"}`}>
           <img src="/logos/logo_cream.png" alt="" className="object-contain shrink-0 w-10 h-10" />
           {!rail && (
-            <span className="flex-1 min-w-0 font-heading text-xl tracking-[0.12em] leading-tight truncate">
+            <span className="flex-1 min-w-0 font-heading text-xl leading-tight truncate">
               {marys ? "Mary's Kitchen" : "Lily Cafe"}
             </span>
           )}

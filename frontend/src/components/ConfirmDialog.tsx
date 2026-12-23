@@ -111,7 +111,7 @@ export default function ConfirmDialog({
           <div className="flex-1">
             <h2
               id="dialog-title"
-              className="text-lg font-heading font-semibold text-neutral-text-dark"
+              className="font-semibold text-neutral-text-dark"
             >
               {title}
             </h2>

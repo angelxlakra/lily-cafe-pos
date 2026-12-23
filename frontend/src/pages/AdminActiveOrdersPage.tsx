@@ -104,7 +104,7 @@ export default function AdminActiveOrdersPage() {
         <header className="bg-off-white border-b border-neutral-border p-4 md:p-6">
           <div className="flex items-center gap-4">
             <div className="flex-1">
-              <h1 className="font-heading heading-section text-neutral-text-dark">Active orders</h1>
+              <h1 className="text-neutral-text-dark">Active orders</h1>
               <p className="text-sm text-muted mt-1">
                 Manage ongoing orders, generate bills, and process payments
               </p>
@@ -255,7 +255,7 @@ function OrderCard({ order, className = '', onEdit, onGenerateBill, onCancel, on
       {/* Header */}
       <div className="flex items-start justify-between mb-4">
         <div>
-          <h3 className="text-xl font-bold text-neutral-text-dark">
+          <h3 className="font-heading text-xl text-neutral-text-dark">
             Table {order.table_number}
           </h3>
           {order.customer_name && (
@@ -265,7 +265,7 @@ function OrderCard({ order, className = '', onEdit, onGenerateBill, onCancel, on
           )}
         </div>
         <div className="text-right">
-          <p className="text-2xl font-bold font-heading text-coffee-brown">
+          <p className="text-2xl font-bold text-coffee-brown">
             {formatCurrency(order.total_amount)}
           </p>
         </div>

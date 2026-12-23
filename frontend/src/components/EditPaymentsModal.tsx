@@ -112,7 +112,7 @@ export default function EditPaymentsModal({
         <div className="flex flex-col gap-6">
           {/* Header */}
           <div>
-            <h2 className="text-2xl font-heading font-bold text-coffee-dark mb-2">
+            <h2 className="text-coffee-dark mb-2">
               Edit Payment Methods
             </h2>
             <p className="text-neutral-text-light text-sm">
@@ -124,7 +124,7 @@ export default function EditPaymentsModal({
           <div className="bg-neutral-background rounded-xl p-4">
             <div className="flex justify-between items-center mb-2">
               <span className="text-neutral-text-light">Order Total</span>
-              <span className="text-2xl font-bold font-heading text-coffee-dark">
+              <span className="text-2xl font-bold text-coffee-dark">
                 {formatCurrency(totalAmount)}
               </span>
             </div>
