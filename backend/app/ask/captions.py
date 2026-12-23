@@ -396,12 +396,17 @@ def two_periods(
     return f"{_was(measure, scope, now)}, {direction} {pct(abs(change) * 100)} on {against}."
 
 
-def two_scopes(measure: Measure, a: tuple[Scope, ResolvedPeriod, float], b: tuple[Scope, ResolvedPeriod, float]) -> str:
+def two_scopes(
+    measure: Measure,
+    a: tuple[Scope, ResolvedPeriod, float],
+    b: tuple[Scope, ResolvedPeriod, float],
+    today: date,
+) -> str:
     same_days = (a[1].start_day, a[1].end_day) == (b[1].start_day, b[1].end_day)
     names = [scope_name(scope) + ("" if same_days else during(period.label)) for scope, period, _ in (a, b)]
     when = during(a[1].label) if same_days else ""
     values = [amount(measure, value) for *_, value in (a, b)]
-    running = any(p.label.startswith("Today") or "so far" in p.label for _, p, _ in (a, b))
+    running = any(p.end_day is None or p.end_day >= today for _, p, _ in (a, b))
     if not a[2] and not b[2]:
         return f"Neither {names[0]} nor {names[1]} sold{when}."
     if values[0] == values[1]:

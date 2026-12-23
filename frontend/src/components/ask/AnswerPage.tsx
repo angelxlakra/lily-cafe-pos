@@ -66,7 +66,8 @@ export default function AnswerPage({
                 )}
               </div>
             )}
-            <Trend block={block} data={block.data} onOpen={opens} />
+            {/* New days are new bars, so a bar picked before means nothing. */}
+            <Trend key={block.period_label} block={block} data={block.data} onOpen={opens} />
           </>
         );
       case 'compare':

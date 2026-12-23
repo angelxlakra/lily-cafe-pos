@@ -542,6 +542,8 @@ def test_a_trend_says_how_far_it_moved(db):
     [
         (on("2026-12-15"), "Chai was ahead of Coffee: ₹90 against ₹20 on Tue 15 Dec 2026."),
         (named("this_month"), "Chai is ahead of Coffee: ₹90 against ₹20 so far in December."),
+        (named("last_30_days"), "Chai is ahead of Coffee: ₹90 against ₹20 in the last 30 days."),
+        (named("all_time"), "Chai is ahead of Coffee: ₹90 against ₹20."),
     ],
 )
 def test_a_finished_period_is_in_the_past(db, period, said):

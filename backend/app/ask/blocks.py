@@ -511,7 +511,7 @@ def _run_compare(db: Session, block: ReadyBlock, now: datetime) -> tuple[dict, s
     if a.scope == b.scope:
         caption = captions.two_periods(measure, a.scope, first, second, a.period, b.period)
     else:
-        caption = captions.two_scopes(measure, (a.scope, a.period, first), (b.scope, b.period, second))
+        caption = captions.two_scopes(measure, (a.scope, a.period, first), (b.scope, b.period, second), now.astimezone(IST).date())
 
     different_days = not _same_days(a.period, b.period)
     comparable = a.scope != b.scope or total_b.orders > 0
