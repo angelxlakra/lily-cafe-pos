@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Ask answers one question with 1 to 5 blocks (figure, trend, comparison, ranking, what changed) and always offers a next step.
+**Goal:** Ask answers one question with 1 to 5 blocks (figure, trend, comparison, ranking, what changed) on one living page that the owner can tap and change in place.
 
-**Architecture:** The model returns a plan of blocks and parameters. `blocks.py` validates it and fills each block from one shared calculation module, `metrics.py`. Code writes every sentence containing a figure. Taps send a ready-made plan through the same validation, with no model call.
+**Architecture:** The model returns a plan of blocks and parameters. `blocks.py` validates it and fills each block from one shared calculation module, `metrics.py`. Code writes every sentence containing a figure. Taps and controls send a ready-made plan through the same validation, with no model call.
 
 **Tech Stack:** FastAPI, SQLAlchemy, SQLite, Pydantic 2.12, OpenAI SDK 2.14 (strict structured output), React 18, Recharts 3, `node --test`.
 
@@ -21,7 +21,7 @@
 - `backend/tests/test_ask_digest.py` passes unchanged except for the `ReportContext` call named in Task 5.
 - Python runs through `uv run`, from `backend/`. PRs target `pre-release`.
 - The repo is public: no real sales figures, customer or staff names in tests, fixtures or screenshots.
-- Every task ends with the whole suite green: `uv run pytest -q`, and for screens `npm test && npm run lint && npm run build`.
+- Every task ends with the whole suite green: `uv run pytest -q`, and for screens `npm test && npm run build`, on Node 22 or later. (`npm run lint` can't run: the repo has no ESLint config.)
 - Deploy the server before the website.
 - Don't commit `docs/ask-moodboard/`: the repo is public and the page holds other artists' paintings. It is at `/Users/angelxlakra/dev/lily-cafe-pos/docs/ask-moodboard/index.html`.
 
@@ -31,13 +31,13 @@
 2. **The earlier period starts before the first recorded order:** shown with "Records start 10 Nov 2025" using the real first date, so growth isn't overstated. (Task 6)
 3. **Both sides of a comparison are the same:** asks what to compare instead of showing a row of zeros. (Task 4)
 4. **The two periods overlap ("this week vs this month"):** shown, with "These periods overlap". (Task 6)
-5. **A button tapped the next morning:** still opens the day it named, because taps carry real dates, not "yesterday". (Task 10)
+5. **A button tapped the next morning:** still opens the day it named, because taps carry real dates, not "yesterday". (Task 7)
 
 ## Before starting
 
 - This plan and the spec are committed to `pre-release`, or new worktrees won't contain them.
-- `OPENAI_API_KEY` is set in the worktree's `backend/.env` (Tasks 4, 5, 6, 9 and 11 make real model calls).
-- **Mockup, any time before Task 7:** one HTML mockup of the answer card at 360px and desktop, light and dark, with made-up figures, following `DESIGN.md`. Show the café's owner two looks: the app's current plain card, and one with a little of the moodboard in the headline and empty state. **Task 7 doesn't start until they pick one.**
+- `OPENAI_API_KEY` is set in the worktree's `backend/.env` (Tasks 4, 5, 6 and 10 make real model calls).
+- **Mockup: done.** On 2026-12-23 the owner chose the living page in the Scrapbook look. The clickable page is `/Users/angelxlakra/dev/lily-cafe-pos/docs/ask-living-page/index.html` (not in git), also private at https://claude.ai/artifact/HSdHJcCA1eq13AuFYqYTSy. Its figures and typed-question matching are fake: copy the look and behaviour, never the code that works out numbers.
 
 ## Pull requests
 
@@ -45,11 +45,10 @@
 |---|---|---|
 | A | 1 | Dine-in and "today vs yesterday" figures are right |
 | B | 2–3 | Nothing new |
-| C | 4–7 | Any two periods or dishes can be compared |
-| D | 8–9 | "Why" questions work |
-| E | 10–11 | Buttons and tapping; no dead ends |
+| C | 4–8 | The living page: compare any two periods or dishes, tap and change in place, no dead ends |
+| D | 9–10 | "Why" questions work, with "What changed" |
 
-A must merge before D. B to E merge in order. Each starts from an up-to-date `pre-release` in its own worktree.
+A must merge before D. B to D merge in order. Each starts from an up-to-date `pre-release` in its own worktree. C is one PR because Task 6 would leave the old screen saying "refresh the page" until Task 8 is in.
 
 ## Files
 
@@ -60,10 +59,10 @@ A must merge before D. B to E merge in order. Each starts from an up-to-date `pr
 | `backend/app/ask/router.py` | Plan schema and prompt |
 | `backend/app/ask/blocks.py` (new) | Plan validation, name matching, running blocks |
 | `backend/app/ask/changes.py` (new) | `what_changed` |
-| `backend/app/ask/follow_ups.py` (new) | Buttons and tap targets |
+| `backend/app/ask/taps.py` (new) | Tap targets, controls, suggestions |
 | `backend/app/ask/service.py`, `captions.py` | Flow; headlines |
 | `backend/tests/ask_helpers.py` (new) | `make_dish(db, name, category, *, beverage=False)`, `paid_order(db, when_ist, lines, *, gst_paise=0, parcel=False, status=OrderStatus.PAID)`; `lines` is `[(MenuItem, quantity)]` |
-| `frontend/src/components/ask/blocks/{Trend,Compare,Ranking,WhatChanged}.tsx`, `AnswerCard.tsx` (new) | One component per block, and the card that stacks them |
+| `frontend/src/components/ask/blocks/{Trend,Compare,Ranking,WhatChanged}.tsx`, `AnswerPage.tsx`, `AskHome.tsx`, `Controls.tsx` (new) | One component per block, the page that arranges them, the opening page, the pills and toggles |
 
 ---
 
@@ -200,7 +199,7 @@ class ScopeOut(BaseModel): kind: Literal["all","food","beverages","category","di
 class SideOut(BaseModel): scope: ScopeOut; period: PeriodOut | None
 
 class BlockOut(BaseModel):              # one flat shape; unused fields are null
-    type: Literal["report","trend","compare","ranking"]   # "what_changed" is added in Task 9
+    type: Literal["report","trend","compare","ranking"]   # "what_changed" is added in Task 10
     report: BlockReportId | None; dish: str | None; limit: int | None
     measure: Measure | None; measures: list[Measure] | None
     scope: ScopeOut | None; period: PeriodOut | None; compare_to: PeriodOut | PreviousOut | None
@@ -213,7 +212,7 @@ class AskPlan(BaseModel):               # sits beside RouterDecision until Task 
     blocks: list[BlockOut]; message: str | None; closest: list[BlockOut]
 ```
 
-`BlockReportId` is every report id except `compare_periods`. `what_changed` stays out of the schema and prompt until Task 9, so PR C never offers a block it can't fill.
+`BlockReportId` is every report id except `compare_periods`. `what_changed` stays out of the schema and prompt until Task 10, so PR C never offers a block it can't fill.
 
 In `blocks.py`: `class PlanError(ValueError)`, `class Clarify(Exception)` with `message` and `candidates`, `ReadyBlock` (a frozen dataclass: the `BlockOut` with periods resolved and aligned, names exact, defaults filled), and `check_shape(blocks: list[BlockOut]) -> None` (raises `PlanError`; no database), and `prepare(db, blocks: list[BlockOut], now: datetime) -> list[ReadyBlock]`, which calls `check_shape` first.
 
@@ -225,11 +224,11 @@ Fields allowed per type, everything else must be null:
 | trend | measure | scope (all), period (this_month), compare_to |
 | compare | side_a, side_b | measures (`sales`, `orders`; plus `average_order` when both scopes are all) |
 | ranking | by, order | scope (all), period (this_month), compare_to, limit (10) |
-| what_changed (from Task 9) | none | scope (all), period (this_month), compare_to (previous) |
+| what_changed (from Task 10) | none | scope (all), period (this_month), compare_to (previous) |
 
 - [ ] **Step 1: Prove the schema with the real model before building on it.** Write the types, then make one throwaway direct call with `response_format=AskPlan`, a one-line prompt and "compare august and september". Expected: a parsed `AskPlan`. If strict mode rejects the schema, stop and report the error; don't loosen strict mode. `RouterDecision`, the prompt and the service are untouched in this task.
 - [ ] **Step 2: Write failing tests**
-  - `PlanError` for: 0 or 6 blocks; a field that doesn't belong to its type; duplicate blocks; `period_summary` with another block; `average_order` with a narrower scope; `quantity` with scope all; `rising` or `falling` without `compare_to`; ranking by category with a dish scope.
+  - `PlanError` for: 0 or 6 blocks; a field that doesn't belong to its type; duplicate blocks; `period_summary` with another block; `average_order` with a narrower scope; `rising` or `falling` without `compare_to`; ranking by category with a dish scope.
   - `test_same_sides_asks`: identical sides → `Clarify("Those are the same thing. What should I compare it with?")`.
   - An unclear dish raises `Clarify` with candidates; an unknown category raises `Clarify` listing category names.
   - A future month raises `Clarify` with the existing period wording.
@@ -268,11 +267,11 @@ class AnswerBlock(BaseModel):
     caption: str | None = None; data: dict | None = None; error: str | None = None
 ```
 
-`AskResponse` gains `kind: "answer"`, `headline`, `blocks` and `follow_ups` (empty until Task 10). `AskRequest` gains `blocks: bool = False`; its `previous` that doesn't parse as the new plan becomes `None`.
+`AskResponse` gains `kind: "answer"`, `headline`, `blocks` and `plan` (the plan as run, every period as real dates). `AskRequest` gains `blocks: bool = False`; its `previous` that doesn't parse as the new plan becomes `None`.
 
 This task makes the switch, in one commit: `AskPlan` is renamed `RouterDecision` and replaces the old one, `plan` becomes `decide`, and the old prompt goes. Also removed: `Comparison`, `compare_periods`, `needs_comparison`, `_compare` and its caption. `ReportContext` becomes `(period, dish, limit)`, and `digest._run` is updated to match.
 
-Block data. Values are rupees or counts; `basis` is `"incl GST"`, `"before GST"` or null:
+Block data. Values are rupees or counts; `basis` is `"incl GST"`, `"before GST"` or null (null for anything that isn't money):
 
 | Type | Data |
 |---|---|
@@ -290,11 +289,11 @@ Block data. Values are rupees or counts; `basis` is `"incl GST"`, `"before GST"`
 | compare, different scopes | "Chicken Ramen is ahead of Chicken Bibimbap: ₹53,000 against ₹41,000 this month." If equal: "… are level at ₹X …" |
 | ranking top, bottom | "Chicken Ramen sold best this month: 212 portions." / "Potato Wedges sold least this month: 3 portions." |
 | ranking rising, falling | "Potato Wedges fell the most, from 64 portions to 41." If none: "No dish fell in this period." |
-| what_changed (Task 8) | the change in item sales: "Item sales were down ₹9,000 (11%) on the week before." Its lines follow |
+| what_changed (Task 9) | the change in item sales: "Item sales were down ₹9,000 (11%) on the week before." Its lines follow |
 
 A scope is named first: "Beverages sales were …". The figure's measure follows the block: "Orders were 142, down …". The earlier period reads "the week before" or "the month before" for `previous` weeks and months, "the same day last week" for a day, "the 30 days before" for other lengths, and its own label ("August 2026") when the owner named it. A cut period adds "by the same point".
 
-**One rule for "the same":** a change under `SAME_BELOW = 0.05` (defined in `captions.py`, used by Task 8 too) reads "about the same as the week before (₹X against ₹Y)". No percentage is written, so a headline and "What changed" can't disagree.
+**One rule for "the same":** a change under `SAME_BELOW = 0.05` (defined in `captions.py`, used by Task 9 too) reads "about the same as the week before (₹X against ₹Y)". No percentage is written, so a headline and "What changed" can't disagree.
 
 **GST in a comparison:** if either side is narrower than the whole café, both sides use `item_totals` and the block says "before GST".
 
@@ -321,25 +320,95 @@ A scope is named first: "Beverages sales were …". The figure's measure follows
 
 ---
 
-### Task 7: The answer card (PR C)
+### Task 7: Taps, controls and suggestions (PR C)
 
-**Files:** Create `frontend/src/components/ask/AnswerCard.tsx`, `blocks/Trend.tsx`, `blocks/Compare.tsx`, `blocks/Ranking.tsx`, `answer.ts`. Modify `src/api/ask.ts`, `AskView.tsx`, `renderers.tsx` (remove `ComparePeriods`). Test: `frontend/tests/askAnswer.test.ts`.
+**Files:** Create `backend/app/ask/taps.py`. Modify `service.py`, `blocks.py`, `endpoints/ask.py`. Test: `backend/tests/test_ask_taps.py`.
 
-**Interfaces:** Consumes Task 6's response. Produces `<AnswerCard response onPlan? />`, and in `answer.ts`: `changeWord(change: number | null, pct: number | null): string` and `quickQuestions: string[]`.
+**Interfaces:** Produces
 
-- [ ] **Step 1: Failing test:** `changeWord(-9, -11.25)` → "down 11%"; `changeWord(-2, -3)` → "about the same"; `changeWord(5, null)` → "no earlier sales".
-- [ ] **Step 2: Build** in the look the owner picked. Requests send `blocks: true`. `AnswerCard` renders headline, then blocks in one column, reusing `ReportView` for `report`. The old `kind: "report"` view stays, for an older server. Change shows an arrow, a word and colour. Each chart is `role="img"` with `data.summary` as its label. The quick question about last week becomes "Compare this week with last week".
-- [ ] **Step 3:** `npm test && npm run lint && npm run build` → pass.
-- [ ] **Step 4: Check in the browser** against a local database, at 360px and desktop, light and dark: a one-card question, a comparison, a 40-character dish name, an empty result, one failed block. Nothing scrolls sideways.
-- [ ] **Step 5:** Commit `feat(ask): answer card with trend, comparison and ranking`.
+```python
+class Tap(BaseModel): label: str; plan: RouterDecision      # label becomes the title of the page it opens
+class Controls(BaseModel):                                  # null = that control isn't shown
+    period: str | None; scope: ScopeOut | None; sides: tuple[ScopeOut, ScopeOut] | None
+    measure: Literal["sales","quantity"] | None; compare_to: Literal["previous","four_weeks"] | None
+    order: Literal["top","rising","falling"] | None
+class Change(BaseModel):                                    # exactly one field set, else 422
+    period: PeriodOut | None; scope: ScopeOut | None; side_a: ScopeOut | None; side_b: ScopeOut | None
+    measure: Literal["sales","quantity"] | None; compare_to: Literal["previous","four_weeks"] | None
+    order: Literal["top","rising","falling"] | None
+
+def controls(blocks: list[ReadyBlock]) -> Controls
+def apply_change(plan: RouterDecision, change: Change, now: datetime) -> RouterDecision
+def page_title(blocks: list[ReadyBlock]) -> str             # "All sales, last week"; "Best dishes, last week"; "Masala Chai or Filter Coffee?"
+def add_dish_list(blocks: list[ReadyBlock]) -> list[ReadyBlock]
+def suggestions(db, closest: list[BlockOut], now: datetime) -> list[Tap]   # at most 3
+```
+
+`AskRequest` takes exactly one of `question` or `plan`; both or neither → 422. `change` needs `plan`. `AskResponse` gains `title`, `controls` and `suggestions`. For a typed question `title` is the question; for a tap, its label; after a change, `page_title`. Trend points and ranking rows gain `tap: Tap | null`.
+
+| Tap | Plan |
+|---|---|
+| a day on a trend | `trend(sales)` by time of day and `ranking(dish, top)` for that day, against the same weekday a week earlier, same scope |
+| a week or month on a trend | `trend(sales)` and `ranking(dish, top)` for it, against the one before, same scope |
+| a dish | `trend(sales)` for that dish, same two periods |
+| a category | `trend(sales)` and `ranking(dish, top)` within it, same two periods |
+
+Every tap plan carries real dates on both sides, never `named` and never `previous`, because "the 22 days before" 1–22 December is not 1–22 November. A one-day `trend` uses the five times of day in Task 9's movers table; add `by_part(db, period, scope) -> list[Bucket]` to `metrics.py`.
+
+`apply_change` sets the field on every block that accepts it. A new period resets `compare_to` to the aligned previous one. `four_weeks` is offered only up to 7 days, and moves the period back 28 days. `add_dish_list` adds `ranking(dish, top)` to an answer with a sales `trend` and no ranking, when there are fewer than 5 blocks: every dish in scope, or for one dish, its category.
+
+- [ ] **Step 1: Write failing tests**
+  - One test per row of the tap table, checking the plan, not just the label.
+  - `test_taps_carry_real_dates`: a plan made on 22 Dec for "this month" still compares with 1–22 Nov when it runs on 23 Dec.
+  - Every tap, suggestion and changed plan passes `prepare`.
+  - One test per `Change` field. Changing the period on "which dishes sold best this month" gives the title "Best dishes, last week"; then `order: falling` gives "Falling dishes, last week".
+  - `test_controls_only_when_they_fit`: `report(cash_counter)` has a period and nothing else; a month has no `compare_to`; a two-dish comparison has `sides` and no `scope`.
+  - `test_dish_list_added_once`: a sales trend gains one; a cash counter card doesn't; an answer with a ranking doesn't gain a second.
+  - `test_plan_skips_the_model`: posting a `plan` never calls the router, and works with no `OPENAI_API_KEY`.
+  - A tampered plan is refused like a bad model plan; a non-owner gets 403.
+  - Unsupported with no usable `closest` → "Sales today", "Best sellers this month", "Compare this week with last week".
+- [ ] **Step 2:** Run → FAIL. **Step 3:** Implement; the model client is created only when there is a question. **Step 4:** `uv run pytest -q` → PASS.
+- [ ] **Step 5:** Commit `feat(ask): taps and in-place changes without the model`.
 
 ---
 
-### Task 8: Work out what changed (PR D)
+### Task 8: The living page (PR C)
+
+**Files:** Create `frontend/src/components/ask/AnswerPage.tsx`, `AskHome.tsx`, `Controls.tsx`, `blocks/Trend.tsx`, `blocks/Compare.tsx`, `blocks/Ranking.tsx`, `answer.ts`. Modify `src/api/ask.ts`, `AskView.tsx`, `renderers.tsx` (remove `ComparePeriods`), `index.css`, `DESIGN.md`, `CHANGELOG.md`. `TodayCard.tsx` goes; its warnings move to `AskHome`. Test: `frontend/tests/askAnswer.test.ts`.
+
+**Interfaces:** Consumes Tasks 6 and 7. `answer.ts` produces, as plain functions:
+
+```ts
+changeWord(change: number | null, pct: number | null): string
+buildRequest(input: {question: string} | {plan: Plan; change?: Change}, open: Page | null): AskRequest
+type Page = {title: string; response: AskResponse; scrollY: number}
+openPage(stack: Page[], page: Page): Page[]        // a tap or a question
+replacePage(stack: Page[], page: Page): Page[]     // a control
+addRecent(recent: Page[], page: Page): Page[]      // newest first, one per title, at most 8
+```
+
+- [ ] **Step 1: Failing tests:** `changeWord(-9, -11.25)` → "down 11%"; `changeWord(-2, -3)` → "about the same"; `changeWord(5, null)` → "no earlier sales". `buildRequest({plan}, page)` has no `question` key; `buildRequest({question}, page)` carries `previous` and `previous_question`. `replacePage` keeps the stack's length; `openPage` adds one; `addRecent` drops the older page with the same title and stops at 8.
+- [ ] **Step 2: Build the page** to match the mockup. Requests send `blocks: true`. The old `kind: "report"` view stays, for an older server.
+  - Order: title, pills, headline and GST label, the block that answers the question, then the rest. An answer that starts with a ranking leads with the dish list.
+  - Pills open a sheet: periods; or scopes, with a search box over the dishes. Toggles are worded, never dropdowns.
+  - "How this adds up" shows orders × average for both periods, whole café and sales only.
+  - A dish page has "Compare with another dish".
+  - Back restores the earlier page from memory, with its scroll position, without a request. The phone's Back button does the same, through `history.pushState`.
+  - While loading, the title changes at once and controls are disabled. If a request fails, the last page stays, with `describeApiError`, a retry, and the typed words still in the box.
+  - Every bar is a button, and each chart has `data.summary` as its label. Everything tappable is at least 48px. After a tap, focus moves to the new page; after a change, it stays on the control.
+- [ ] **Step 3: Build the opening page** from one ready-made plan: `compare` today with the same weekday last week, `trend` for the last 7 days, `compare` last week with the week before, `ranking(rising, limit 1)` for this month. "Worth a look" lists the digest's warnings first. Each part that fails is left out, not shown as an error.
+- [ ] **Step 4: Add the Scrapbook look** as the spec's list and nothing more: title underline, cup, taped note for today, and the same note style ready for "What changed". Colours come from existing tokens and re-tone in dark mode. Add a short "Ask page" section to `DESIGN.md`, saying these are for this page only.
+- [ ] **Step 5:** `npm test && npm run build` → pass.
+- [ ] **Step 6: Check in the browser** against a local database, at 360px and desktop, light and dark: open Ask, tap a bar, change the period, tap a dish, compare it with another, press Back all the way out, then type "and last month?" and a question about rain. Also a one-card question, a 40-character dish name, an empty result, one failed block, and the server switched off. Nothing scrolls sideways, and the title always matches the answer. Repeat the taps with the keyboard only and with reduced motion on.
+- [ ] **Step 7:** Commit `feat(ask): one living page in place of the chat`.
+
+---
+
+### Task 9: Work out what changed (PR D)
 
 **Files:** Create `backend/app/ask/changes.py`. Modify `blocks.py`, `captions.py`. Test: `backend/tests/test_ask_changes.py`.
 
-**Interfaces:** Produces `what_changed(db, period, earlier, scope=ALL) -> dict` with `verdict` (`"changed" | "flat" | "spread" | "no_earlier"`), `change_rupees`, `change_pct`, `lines: [{kind, text, name}]`, `notes`, `basis`. Also `split_change(s0, n0, s1, n1) -> tuple[float, float]`, the orders part and the size part. Constant `MOVER_SHARE = 0.20`; `SAME_BELOW` comes from `captions.py`.
+**Interfaces:** Produces `what_changed(db, period, earlier, scope=ALL) -> dict` with `verdict` (`"changed" | "flat" | "spread" | "no_earlier"`), `change_rupees`, `change_pct`, `lines: [{kind, text, name, change_rupees, tap}]`, `notes`, `basis`. Also `split_change(s0, n0, s1, n1) -> tuple[float, float]`, the orders part and the size part. Constant `MOVER_SHARE = 0.20`; `SAME_BELOW` comes from `captions.py`.
 
 All figures are item sales before GST. `D = S1 − S0`; `N` is orders and `A = S / N`. The orders part is `(N1 − N0) × A0`, the size part is `N1 × (A1 − A0)`.
 
@@ -354,95 +423,41 @@ Movers, one per kind, with share = the mover's change ÷ D, same direction only:
 
 | Kind | How | Text |
 |---|---|---|
-| weekday | (average per occurrence now − then) × occurrences now. Add a second weekday if it also passes 20%. Skipped under 7 days | "Tuesday and Wednesday made up most of the drop" |
+| weekday | (average per occurrence now − then) × occurrences now. Add a second weekday if it also passes 20%. Skipped under 7 days | "Tuesday 15 Dec", or "Tuesdays" when the period holds several |
 | dish, category | change in sales | "Masala Chai fell the most of any dish" |
 | time | before 12, 12–3, 3–6, 6–9, after 9 | "Evenings, 6 to 9 pm, fell the most" |
 | parcel | parcel lines against dine-in lines | "Parcel orders fell more than dine-in" |
 
-"Most of" needs 50% or more; below that, "a large part of".
+Each mover also carries its own change in rupees, shown beside it. Its `tap` is Task 7's plan for that dish or category, or for the day when the period holds only one of that weekday. Two weekdays are two lines, each with its own tap, and count as one of the three movers. Time and parcel lines have `tap` null.
 
 - [ ] **Step 1: Write failing tests**, each a built-up fortnight with a known answer: fewer orders; smaller orders; one bad Tuesday; one falling dish; an even spread (`spread`: "The change was spread evenly, with no single cause standing out"); a 4% change (`flat`: "Only a small change, and nothing stands out", nothing else); an empty earlier period; five Saturdays against four with identical Saturdays, which must not name Saturday. Also:
   - `test_split_adds_up`: the two parts of `split_change` sum to `s1 - s0` within 1 paisa, over 200 seeded random cases.
   - A category is dropped when one dish explains at least half of its change.
+  - A month of bad Tuesdays says "Tuesdays" with no tap; a week with one bad Tuesday names the date and taps to it.
+  - Every tap passes `prepare` and carries real dates.
   - At most three movers, largest share first, and none under 20%.
   - Cancelled value (`OrderStatus.CANCELED`, `Order.subtotal`) up by at least 20% of a drop adds "Cancelled orders also went up, by ₹X". Never on a rise.
   - Two or more lines add the note "These overlap, so they don't add up to the total."
   - No text contains "because", "due to" or "caused".
-- [ ] **Step 2:** Run → FAIL. **Step 3:** Implement, including its `run_block` case and sentence. The model can't choose it until Task 9. **Step 4:** Run → PASS.
+- [ ] **Step 2:** Run → FAIL. **Step 3:** Implement, including its `run_block` case and sentence. The model can't choose it until Task 10. **Step 4:** Run → PASS.
 - [ ] **Step 5: Try it on real weeks.** Run it over the last 8 full weeks of a local copy of the database and read the wording. Tune the two constants only if a line is misleading. Keep the output out of git and the PR.
 - [ ] **Step 6:** Commit `feat(ask): work out what changed between two periods`.
 
 ---
 
-### Task 9: Show what changed (PR D)
+### Task 10: Show what changed, and the final check (PR D)
 
-**Files:** Create `frontend/src/components/ask/blocks/WhatChanged.tsx`; modify `AnswerCard.tsx`, `backend/app/ask/router.py`, `blocks.py`, `backend/scripts/ask_eval.py`. Test: `backend/tests/test_ask_plans.py`.
+**Files:** Create `frontend/src/components/ask/blocks/WhatChanged.tsx`; modify `AnswerPage.tsx`, `backend/app/ask/router.py`, `blocks.py`, `CHANGELOG.md`, `backend/scripts/ask_eval.py`. Test: `backend/tests/test_ask_plans.py`.
 
 - [ ] **Step 1:** Add `what_changed` to the schema, `check_shape` and `prepare`, with a test for its defaults. In the prompt, use it only for "why" or a comparison of sales, and restore it in the spec's examples. Update the "compare august and september" case to allow it. Add eval cases "why was last week slow", "pichle hafte sale kam kyun thi", "sales kyun badhi is mahine", each expecting `what_changed`. Run → as expected.
-- [ ] **Step 2:** Build a titled list, "What changed", with the notes and "before GST" in small text beneath. `flat`, `spread` and `no_earlier` show their one sentence.
-- [ ] **Step 3:** `npm test && npm run lint && npm run build` → pass; check each verdict in the browser at 360px.
+- [ ] **Step 2:** Build "What changed" on its taped note: the orders line, then one row per mover with its change, tappable when it has a `tap`. The notes and "before GST" sit in small text beneath. `flat`, `spread` and `no_earlier` show their one sentence. It comes after the chart on a phone and beside it on a desktop.
+- [ ] **Step 3:** `npm test && npm run build`, `uv run pytest -q` and `uv run python scripts/ask_eval.py` → all pass. In the browser, phone and desktop, light and dark: each verdict, then ask why last week was slow, open Tuesday, open a dish, go Back twice, and type "and last month?".
 - [ ] **Step 4:** Commit `feat(ask): show what changed`.
 
 ---
 
-### Task 10: Next steps from the server (PR E)
-
-**Files:** Create `backend/app/ask/follow_ups.py`. Modify `service.py`, `blocks.py`, `endpoints/ask.py`. Test: `backend/tests/test_ask_follow_ups.py`.
-
-**Interfaces:** Produces
-
-```python
-class FollowUp(BaseModel): label: str; plan: RouterDecision     # label is also the question shown in the thread
-def follow_ups(blocks: list[ReadyBlock], answers: list[AnswerBlock], now: datetime) -> list[FollowUp]   # at most 3
-def for_unsupported(db, closest: list[BlockOut], now: datetime) -> list[FollowUp]
-```
-
-Trend points and ranking rows gain `tap: FollowUp | null`. `AskRequest` takes exactly one of `question` or `plan`; both or neither → 422.
-
-What each button sends. Every plan carries real dates on both sides, never `named` and never `previous`, because "the 22 days before" 1–22 December is not 1–22 November.
-
-| Button | Plan | When |
-|---|---|---|
-| "Show Tuesday 15 Dec" | `report(sales_summary)` and `report(top_items)` for that day | the biggest mover is a weekday and the period holds only one of it |
-| "Show Masala Chai" | `trend(quantity)` for that dish, same two periods | the biggest mover is a dish, or a ranking row is tapped |
-| "Show Beverages" | `ranking(dish)` within that category, falling or rising to match, same two periods | the biggest mover is a category, or a category row is tapped |
-| "Dishes that fell" / "Dishes that rose" | `ranking(dish, falling or rising)`, same two periods | sales changed by 5% or more |
-| "Compare with 4 weeks earlier" | `compare` with the same number of days, 28 days earlier | the period is up to 7 days |
-| "Compare with November" | `compare` with the month before the one compared | the period is a month |
-| "Compare with the week before" and so on | `compare` with the aligned previous period | nothing was compared yet |
-| a point on a trend | a day: as "Show Tuesday"; a week or month: `trend(sales)` for it | always |
-
-Order: biggest mover, closer look, other period. Take the first three that apply and aren't already shown.
-
-- [ ] **Step 1: Write failing tests**
-  - One test per row of the table, checking the plan, not just the label.
-  - A month with a bad Tuesday gives no "Show Tuesday" button.
-  - "Why was last week slow" → "Show Tuesday 15 Dec", "Dishes that fell", "Compare with 4 weeks earlier", in that order.
-  - No follow-up repeats a block already shown.
-  - `test_taps_carry_real_dates`: every period in a follow-up or tap is `day`, `range` or `month`, never `named`, and `compare_to` is never `previous`; a plan made on 22 Dec for "this month" still compares with 1–22 Nov when it runs on 23 Dec.
-  - Every follow-up and tap passes `prepare`.
-  - `test_plan_skips_the_model`: posting a `plan` never calls the router, and works with no `OPENAI_API_KEY`.
-  - A tampered plan is refused like a bad model plan; a non-owner gets 403.
-  - Unsupported with no usable `closest` → "Sales today", "Best sellers this month", "Compare this week with last week".
-- [ ] **Step 2:** Run → FAIL. **Step 3:** Implement; the model client is created only when there is a question. **Step 4:** `uv run pytest -q` → PASS.
-- [ ] **Step 5:** Commit `feat(ask): follow-ups and taps without the model`.
-
----
-
-### Task 11: Buttons, tapping and the final check (PR E)
-
-**Files:** Modify `AnswerCard.tsx`, `blocks/Trend.tsx`, `blocks/Ranking.tsx`, `AskView.tsx`, `src/api/ask.ts`, `answer.ts`; `CHANGELOG.md`. Test: `frontend/tests/askAnswer.test.ts`.
-
-**Interfaces:** `AnswerCard` takes `onPlan(label: string, plan: RouterDecision)`. `answer.ts` adds `buildRequest(input: {question: string} | {plan: RouterDecision}, context) -> AskRequest`.
-
-- [ ] **Step 1: Failing test:** `buildRequest({plan}, ctx)` has no `question` key; `buildRequest({question}, ctx)` carries `previous` and `previous_question`.
-- [ ] **Step 2: Build.** A tap adds its label to the thread as the owner's message, then the answer; the next typed question follows on from it. Buttons and ranking rows are real buttons at least 44px high. Below the chart, a "Pick a day" row gives the same day taps to keyboard and screen-reader users. Everything is disabled while an answer loads.
-- [ ] **Step 3:** `npm test && npm run lint && npm run build`, `uv run pytest -q`, and `uv run python scripts/ask_eval.py` → all pass.
-- [ ] **Step 4: Walk through it in the browser**, phone and desktop, light and dark: ask why last week was slow, tap Tuesday, tap a dish, type "and last month?", then ask about rainy days and tap a suggestion.
-- [ ] **Step 5:** Commit `feat(ask): tap through answers`.
-
----
-
 ## Left out
+
+The row of follow-up buttons from the first version of the spec. The controls, tappable rows and dish list cover the same steps.
 
 Saving owners' questions for 90 days. The spec leaves it out unless approved, because it needs a new table. If approved, it is one small extra PR after C.
