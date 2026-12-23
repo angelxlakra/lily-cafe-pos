@@ -267,15 +267,20 @@ def _label(start: date, end: date, today: date, name: NamedPeriod | None = None)
     if start.day == 1 and end == today and end < _month_end(start):
         return f"{start:%B} so far, {_span(start, end)}"
 
-    if name is NamedPeriod.LAST_WEEK:
-        return f"Last week, {_span(start, end)}"
-    if name is NamedPeriod.THIS_WEEK:
-        return f"This week so far, {_span(start, end)}"
-    if name is NamedPeriod.THIS_YEAR:
-        return f"{start.year} so far, {_span(start, end)}"
+    # The rest go by the dates, so a plan sent back with real dates reads the same.
+    # On a Sunday the last 7 days are also this week; the owner's words decide.
+    last_days = f"Last {(end - start).days + 1} days, {_span(start, end)}"
     if name in (NamedPeriod.LAST_7_DAYS, NamedPeriod.LAST_30_DAYS):
-        days = (end - start).days + 1
-        return f"Last {days} days, {_span(start, end)}"
+        return last_days
+    monday = today - timedelta(days=today.weekday())
+    if (start, end) == (monday - timedelta(days=7), monday - timedelta(days=1)):
+        return f"Last week, {_span(start, end)}"
+    if (start, end) == (monday, today):
+        return f"This week so far, {_span(start, end)}"
+    if (start, end) == (today.replace(month=1, day=1), today):
+        return f"{start.year} so far, {_span(start, end)}"
+    if end == today and (end - start).days + 1 in (7, 30):
+        return last_days
     return _span(start, end)
 
 

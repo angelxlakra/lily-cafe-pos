@@ -13,7 +13,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, timedelta
 from enum import StrEnum
-from itertools import groupby
+from itertools import chain, groupby, islice, repeat
 from typing import Literal
 
 from sqlalchemy import func
@@ -106,6 +106,16 @@ def bucketed(days: list[Bucket], size: Literal["day", "week", "month"]) -> list[
     return [Bucket(group[0].start, _add(b.totals for b in group)) for group in groups]
 
 
+def chunked(days: list[Bucket], sizes: list[int]) -> list[Bucket]:
+    """Days added up in chunks of the given lengths, so another stretch lines up with them."""
+    rest, chunks = iter(days), []
+    for size in chain(sizes, repeat(max(sizes))):
+        chunk = list(islice(rest, size))
+        if not chunk:
+            return chunks
+        chunks.append(Bucket(chunk[0].start, _add(b.totals for b in chunk)))
+
+
 def by_dish(db: Session, period: ResolvedPeriod, scope: Scope = ALL) -> list[Group]:
     """Dishes that sold, best sales first."""
     return _by(db, period, scope, MenuItem.name)
@@ -114,6 +124,22 @@ def by_dish(db: Session, period: ResolvedPeriod, scope: Scope = ALL) -> list[Gro
 def by_category(db: Session, period: ResolvedPeriod, scope: Scope = ALL) -> list[Group]:
     """Categories that sold, best sales first."""
     return _by(db, period, scope, Category.name)
+
+
+def on_menu(db: Session, by: Literal["dish", "category"], scope: Scope = ALL) -> set[str]:
+    """Names on the menu now, sold or not."""
+    column = MenuItem.name if by == "dish" else Category.name
+    query = db.query(column).select_from(MenuItem).join(Category, MenuItem.category_id == Category.id)
+    return {name for (name,) in query.filter(MenuItem.is_available.is_(True), *_in_scope(scope))}
+
+
+def open_orders(db: Session, period: ResolvedPeriod) -> int:
+    """Orders taken but not paid yet. No figure counts them."""
+    return (
+        db.query(func.count(Order.id))
+        .filter(Order.status == OrderStatus.ACTIVE, *get_time_filter(period.start_utc, period.end_utc))
+        .scalar()
+    )
 
 
 def trading_days(days: list[Bucket]) -> int:

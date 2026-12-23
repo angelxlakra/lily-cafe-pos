@@ -66,7 +66,7 @@ def _single_day(day: date) -> ResolvedPeriod:
 def _run(db: Session, report_id: str, period: ResolvedPeriod | None, limit: int = 10) -> dict:
     """Run a v1 report, returning {} if it fails rather than losing the digest."""
     try:
-        return REPORTS[report_id].run(db, ReportContext(period, None, None, limit))
+        return REPORTS[report_id].run(db, ReportContext(period, None, limit))
     except Exception:
         logger.exception("Digest could not run report %s", report_id)
         return {}

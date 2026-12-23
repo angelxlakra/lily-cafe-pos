@@ -174,7 +174,7 @@ def mixed_week(db_session):
 
 
 def card(db, report_id, dish=None, limit=10):
-    return REPORTS[report_id].run(db, ReportContext(WEEK, dish, None, limit))
+    return REPORTS[report_id].run(db, ReportContext(WEEK, dish, limit))
 
 
 def test_cards_agree_with_metrics(mixed_week):

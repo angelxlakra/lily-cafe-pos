@@ -1,4 +1,4 @@
-"""One-sentence captions for each report, written by code from its own numbers.
+"""One-sentence captions for each report and block, written by code from its own numbers.
 
 The caption is the "answer" an owner reads before the card. Every figure in
 it is copied from the computed report data — nothing here derives a number
@@ -6,9 +6,14 @@ the report did not already contain — so it can never disagree with the card
 beneath it.
 """
 
-from decimal import ROUND_HALF_UP, Decimal
+import re
 from collections.abc import Callable
+from datetime import date, timedelta
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
+
+from app.ask.metrics import Measure, Scope
+from app.ask.periods import ResolvedPeriod
 
 Data = dict[str, Any]
 
@@ -69,8 +74,6 @@ def pct(value: Any) -> str:
 
 
 def day(iso: str) -> str:
-    from datetime import date
-
     d = date.fromisoformat(iso)
     return f"{d:%a %-d %b}"
 
@@ -92,6 +95,8 @@ def during(period_label: str) -> str:
         return f" in the {lowered}"
     if head.endswith(" so far"):
         return f" so far in {head[: -len(' so far')]}"
+    if days := re.fullmatch(r"(\d+)–(\d+ \w+ \d+)", head):
+        return f" between {days[1]} and {days[2]}"
     if " – " in head:
         a, b = head.split(" – ", 1)
         return f" between {a} and {b}"
@@ -264,22 +269,6 @@ def _financial(d: Data, p: str, _: str | None) -> str:
     )
 
 
-def _compare(d: Data, _: str, __: str | None) -> str:
-    cur, prev, change = d.get("current") or {}, d.get("previous") or {}, d.get("change") or {}
-    delta = change.get("revenue_change_rupees") or 0
-    direction = "up" if delta > 0 else "down" if delta < 0 else "level"
-    line = f"Revenue is {direction}"
-    if delta:
-        line += f" {rupees(abs(delta))}"
-        if prev.get("revenue_rupees"):  # no percentage of nothing
-            line += f" ({pct(abs(change.get('revenue_change_percentage') or 0))})"
-    line += f": {rupees(cur.get('revenue_rupees'))} against {rupees(prev.get('revenue_rupees'))} by the same point before"
-    orders_delta = change.get("orders_change") or 0
-    if orders_delta:
-        line += f", with {abs(int(orders_delta))} {'more' if orders_delta > 0 else 'fewer'} orders"
-    return line + "."
-
-
 def _inventory(d: Data, _: str, __: str | None) -> str:
     low = d.get("low_stock_items") or []
     total = rupees(d.get("total_inventory_value_rupees"))
@@ -347,8 +336,166 @@ _WRITERS: dict[str, Callable[[Data, str, str | None], str]] = {
     "table_performance": _tables,
     "gst": _gst,
     "financial_summary": _financial,
-    "compare_periods": _compare,
     "inventory_status": _inventory,
     "inventory_usage": _inventory_usage,
     "cash_counter": _cash,
 }
+
+
+# ----------------------------------------------------------------------
+# Blocks
+# ----------------------------------------------------------------------
+
+# A change smaller than this is "about the same", with no percentage given.
+SAME_BELOW = 0.05
+
+_NOUNS = {
+    Measure.SALES: "Sales",
+    Measure.ORDERS: "Orders",
+    Measure.QUANTITY: "Portions sold",
+    Measure.AVERAGE_ORDER: "The average order",
+}
+
+
+def scope_name(scope: Scope) -> str:
+    return scope.name or {"all": "The whole cafe", "food": "Food", "beverages": "Beverages"}[scope.kind]
+
+
+def subject(measure: Measure, scope: Scope) -> str:
+    """ "Sales", or "Beverages sales" for part of the menu."""
+    noun = _NOUNS[measure]
+    return noun if scope.kind == "all" else f"{scope_name(scope)} {noun.lower()}"
+
+
+def amount(measure: Measure, value: float) -> str:
+    return rupees(value) if measure in (Measure.SALES, Measure.AVERAGE_ORDER) else f"{int(value):,}"
+
+
+def one_period(measure: Measure, scope: Scope, total: float, period: ResolvedPeriod) -> str:
+    if not total:
+        return _nothing_sold(scope, period)
+    return f"{_was(measure, scope, total)}{during(period.label)}."
+
+
+def two_periods(
+    measure: Measure, scope: Scope, now: float, before: float, period: ResolvedPeriod, earlier: ResolvedPeriod
+) -> str:
+    if not now:
+        return _nothing_sold(scope, period)
+    phrase = _relative(period, earlier)
+    point = " by the same point" if _is_cut(earlier, phrase) else ""
+    if not before:
+        when = f" {phrase}" if phrase else during(earlier.label)
+        return f"{_was(measure, scope, now)}. There were no {_sales_of(scope)}{when}{point}."
+    against = f"{phrase or _own(earlier.label)}{point}"
+    change = (now - before) / before
+    if abs(change) < SAME_BELOW:
+        pair = f"({amount(measure, now)} against {amount(measure, before)})"
+        return f"{subject(measure, scope)} {_verb(measure)} about the same as {against} {pair}."
+    direction = "up" if change > 0 else "down"
+    return f"{_was(measure, scope, now)}, {direction} {pct(abs(change) * 100)} on {against}."
+
+
+def two_scopes(measure: Measure, a: tuple[Scope, ResolvedPeriod, float], b: tuple[Scope, ResolvedPeriod, float]) -> str:
+    same_days = (a[1].start_day, a[1].end_day) == (b[1].start_day, b[1].end_day)
+    names = [scope_name(scope) + ("" if same_days else during(period.label)) for scope, period, _ in (a, b)]
+    when = during(a[1].label) if same_days else ""
+    values = [amount(measure, value) for *_, value in (a, b)]
+    if not a[2] and not b[2]:
+        return f"Neither {names[0]} nor {names[1]} sold{when}."
+    if values[0] == values[1]:
+        return f"{names[0]} and {names[1]} are level at {values[0]}{when}."
+    ahead = 0 if a[2] > b[2] else 1
+    return f"{names[ahead]} is ahead of {names[1 - ahead]}: {values[ahead]} against {values[1 - ahead]}{when}."
+
+
+def highest(size: str, start: date, value: str) -> str:
+    name = {"day": f"{start:%A %-d %b}", "week": f"The week of {start:%-d %b}", "month": f"{start:%B %Y}"}[size]
+    return f" {name} was highest, at {value}."
+
+
+def ranking(by: str, order: str, rows: list[Data], unsold: int, period: ResolvedPeriod) -> str:
+    """Dishes are ranked by portions and categories by sales, and described the same way."""
+    if order in ("rising", "falling"):
+        verb = "rose" if order == "rising" else "fell"
+        if not rows:
+            return f"No {by} {verb} in this period."
+        return f"{rows[0]['name']} {verb} the most, from {_sold(by, rows[0], 'previous_')} to {_sold(by, rows[0], brief=True)}."
+    if order == "bottom" and unsold:
+        plural = {"dish": "dishes", "category": "categories"}[by]
+        return f"{unsold} {by if unsold == 1 else plural} didn't sell{during(period.label)}."
+    if not rows:
+        return f"Nothing was sold{during(period.label)}."
+    how = "best" if order == "top" else "least"
+    return f"{rows[0]['name']} sold {how}{during(period.label)}: {_sold(by, rows[0])}."
+
+
+def _sold(by: str, row: Data, prefix: str = "", brief: bool = False) -> str:
+    if by == "category":
+        return rupees(row[f"{prefix}sales"])
+    quantity = row[f"{prefix}quantity"]
+    return f"{quantity:,}" if brief else count(quantity, "portion")
+
+
+def _verb(measure: Measure) -> str:
+    return "was" if measure is Measure.AVERAGE_ORDER else "were"
+
+
+def _was(measure: Measure, scope: Scope, value: float) -> str:
+    return f"{subject(measure, scope)} {_verb(measure)} {amount(measure, value)}"
+
+
+def _sales_of(scope: Scope) -> str:
+    return "sales" if scope.kind == "all" else f"{scope_name(scope)} sales"
+
+
+def _nothing_sold(scope: Scope, period: ResolvedPeriod) -> str:
+    when = " yet today" if period.label.startswith("Today") else during(period.label)
+    return f"No {_sales_of(scope)}{when}."
+
+
+def _relative(period: ResolvedPeriod, earlier: ResolvedPeriod) -> str | None:
+    """How the earlier stretch relates to this one, or None if only its own name will do.
+
+    Worked out from the dates, so an answer opened by a tap reads the same as
+    one that was typed.
+    """
+    start, end, was, until = period.start_day, period.end_day, earlier.start_day, earlier.end_day
+    if None in (start, end, was, until):
+        return None
+    last_month = (start.replace(day=1) - timedelta(days=1)).replace(day=1)
+    if start.day == 1 and was == last_month and _month(end) == _month(start) and _month(until) == _month(was):
+        return "the month before"
+    if start == end and was == until:
+        return {7: "the same day a week earlier", 1: "the day before"}.get((start - was).days)
+    if start.weekday() == 0 and (start - was).days == 7 and (end - start).days < 7 and (until - was).days < 7:
+        return "the week before"
+    if (start.month, start.day) == (1, 1) and was == start.replace(year=start.year - 1) and until.year == was.year:
+        return "the year before"
+    days = (end - start).days + 1
+    if until == start - timedelta(days=1) and (until - was).days + 1 == days:
+        return f"the {days} days before"
+    return None
+
+
+def _is_cut(earlier: ResolvedPeriod, phrase: str | None) -> bool:
+    """Whether the earlier stretch is only part of the week, month or year it is called."""
+    if earlier.until_utc is not None:
+        return True
+    until = earlier.end_day
+    if phrase == "the month before":
+        return _month(until + timedelta(days=1)) == _month(until)
+    if phrase == "the week before":
+        return until.weekday() != 6
+    return phrase == "the year before" and (until.month, until.day) != (12, 31)
+
+
+def _month(day: date) -> tuple[int, int]:
+    return day.year, day.month
+
+
+def _own(label: str) -> str:
+    head = label.split(",")[0]
+    if head.startswith(("Today", "Yesterday", "This week", "Last week", "All time")):
+        return head[0].lower() + head[1:]
+    return f"the {head[0].lower()}{head[1:]}" if head.startswith("Last ") else head

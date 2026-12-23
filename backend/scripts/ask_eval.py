@@ -18,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 from app.ask.blocks import PlanError, check_shape
 from app.ask.llm import OpenAIRouter
 from app.ask.periods import today_ist
-from app.ask.router import AskPlan
+from app.ask.router import BlockOut, RouterDecision
 
 # (question, expected blocks in order, most blocks allowed, period kind of the first block or None)
 # "report:gst" names the card; no blocks means unsupported.
@@ -82,12 +82,54 @@ PAIRS = [
 ]
 
 
+def as_run(**fields) -> RouterDecision:
+    """A previous plan the way the page sends it back: real dates, not "last week"."""
+    block = BlockOut(**{**dict.fromkeys(BlockOut.model_fields), **fields})
+    return RouterDecision(action="answer", blocks=[block], message=None, closest=[])
+
+
+def dates(start: str, end: str) -> dict:
+    return {"kind": "range", "start": start, "end": end}
+
+
+WEEK = dates("2026-12-14", "2026-12-20")
+WHOLE = {"kind": "all", "name": None}
+SALES_LAST_WEEK = as_run(
+    type="trend", measure="sales", scope=WHOLE, period=WEEK, compare_to=dates("2026-12-07", "2026-12-13")
+)
+
+# (previous question, previous plan as run, follow-up, expected blocks, what must hold)
+FOLLOW_UPS = [
+    (
+        "why was last week slow",
+        SALES_LAST_WEEK,
+        "and last month?",
+        ["trend"],
+        lambda two: two.blocks[0].period.kind in ("named", "month") and two.blocks[0].compare_to.kind == "previous",
+    ),
+    (
+        "why was last week slow",
+        SALES_LAST_WEEK,
+        "only beverages",
+        ["trend"],
+        lambda two: two.blocks[0].scope.kind == "beverages" and two.blocks[0].period.start == "2026-12-14",
+    ),
+    (
+        "which dishes sold best last week",
+        as_run(type="ranking", by="dish", order="top", limit=10, scope=WHOLE, period=WEEK),
+        "top 3",
+        ["ranking:top"],
+        lambda two: two.blocks[0].limit == 3 and two.blocks[0].period.start == "2026-12-14",
+    ),
+]
+
+
 def name_of(block) -> str:
     detail = block.report or block.order
     return f"{block.type}:{detail}" if detail else block.type
 
 
-def problem(plan: AskPlan, expected: list[str], most: int, kind: str | None) -> str | None:
+def problem(plan: RouterDecision, expected: list[str], most: int, kind: str | None) -> str | None:
     if not expected:
         return None if plan.action == "unsupported" and not plan.blocks else "expected unsupported"
     if plan.action != "answer":
@@ -108,10 +150,10 @@ def problem(plan: AskPlan, expected: list[str], most: int, kind: str | None) -> 
     return None
 
 
-def timed(question: str, previous: AskPlan | None = None, previous_question: str | None = None):
+def timed(question: str, previous: RouterDecision | None = None, previous_question: str | None = None):
     router = OpenAIRouter()  # one each: last_usage belongs to a single call
     start = time.perf_counter()
-    plan = router.plan(question, previous, today_ist(), previous_question)
+    plan = router.decide(question, previous, today_ist(), previous_question)
     return plan, time.perf_counter() - start, router.last_usage
 
 
@@ -135,6 +177,13 @@ def run_pair(pair):
     return one, two, wrong or (None if holds(one[0], two[0]) else "didn't carry over what it should")
 
 
+def run_follow_up(case):
+    asked, previous, question, expected, holds = case
+    result = timed(question, previous, asked)
+    wrong = problem(result[0], expected, len(expected), None)
+    return result, wrong or (None if holds(result[0]) else "changed more, or less, than was asked")
+
+
 def main(argv: list[str]) -> int:
     from app.core.config import settings
 
@@ -153,8 +202,9 @@ def main(argv: list[str]) -> int:
 
     with ThreadPoolExecutor(6) as pool:
         pairs = pool.map(run_pair, PAIRS)
+        follow_ups = pool.map(run_follow_up, FOLLOW_UPS)
         singles = list(pool.map(lambda case: timed(case[0]), CASES))
-        pairs = list(pairs)
+        pairs, follow_ups = list(pairs), list(follow_ups)
 
     failures = 0
     for (question, *expected), result in zip(CASES, singles, strict=True):
@@ -164,11 +214,14 @@ def main(argv: list[str]) -> int:
     for (first, second, *_), (_, two, wrong) in zip(PAIRS, pairs, strict=True):
         failures += bool(wrong)
         show(f"{first} → {second}", two, wrong)
+    for (asked, _, question, *_), (result, wrong) in zip(FOLLOW_UPS, follow_ups, strict=True):
+        failures += bool(wrong)
+        show(f"{asked} (as run) → {question}", result, wrong)
 
-    results = [*singles, *(r for one, two, _ in pairs for r in (one, two))]
+    results = [*singles, *(result for result, _ in follow_ups), *(r for one, two, _ in pairs for r in (one, two))]
     seconds = sorted(r[1] for r in results)
     average = [sum(r[2][i] for r in results) / len(results) for i in (0, 1)]
-    total = len(CASES) + len(PAIRS)
+    total = len(CASES) + len(PAIRS) + len(FOLLOW_UPS)
     print(f"\n{total - failures}/{total} as expected")
     print(
         f"{len(results)} calls: median {seconds[len(seconds) // 2]:.1f}s, slowest {seconds[-1]:.1f}s, "

@@ -1,7 +1,9 @@
 """Natural-language questions about the cafe."""
 
+from typing import Annotated, Any
+
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, BeforeValidator, Field, ValidationError
 from sqlalchemy.orm import Session
 
 from app import schemas
@@ -15,11 +17,21 @@ from app.core.config import settings
 router = APIRouter()
 
 
+def _plan_or_none(value: Any) -> Any:
+    """A page opened before answers became blocks sends its old kind of plan: start afresh."""
+    try:
+        return RouterDecision.model_validate(value)
+    except ValidationError:
+        return None
+
+
 class AskRequest(BaseModel):
     question: str = Field(min_length=1, max_length=500)
     # From the previous response, so "and last month?" keeps its context.
-    previous: RouterDecision | None = None
+    previous: Annotated[RouterDecision | None, BeforeValidator(_plan_or_none)] = None
     previous_question: str | None = Field(default=None, max_length=500)
+    # Whether the page can show an answer made of blocks.
+    blocks: bool = False
 
 
 def get_router() -> Router:
@@ -38,7 +50,7 @@ def ask_question(
     llm: Router = Depends(get_router),
     current_user: schemas.TokenData = Depends(get_current_owner),
 ):
-    """Answer a question with a fixed report. Owner only — the reports cover
+    """Answer a question from the cafe's records. Owner only — the answers cover
     the full financial history, as the analytics endpoints do."""
     return ask(
         db,
@@ -46,6 +58,7 @@ def ask_question(
         llm,
         previous=body.previous,
         previous_question=body.previous_question,
+        blocks=body.blocks,
     )
 
 

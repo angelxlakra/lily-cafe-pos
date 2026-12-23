@@ -9,7 +9,6 @@ model — they say what question each report answers.
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
-from enum import StrEnum
 from typing import Literal
 
 from sqlalchemy.orm import Session
@@ -21,17 +20,10 @@ from app.crud import crud_analytics as tools
 from app.mcp.units import normalize_money
 
 
-class Comparison(StrEnum):
-    TODAY_VS_YESTERDAY = "today_vs_yesterday"
-    THIS_WEEK_VS_LAST_WEEK = "this_week_vs_last_week"
-    THIS_MONTH_VS_LAST_MONTH = "this_month_vs_last_month"
-
-
 @dataclass(frozen=True)
 class ReportContext:
     period: ResolvedPeriod | None
     dish: str | None
-    comparison: Comparison | None
     limit: int
 
 
@@ -47,7 +39,6 @@ class Report:
     period: Literal["required", "none", "single_day"] = "required"
     default_period: NamedPeriod | None = None
     needs_dish: bool = False
-    needs_comparison: bool = False
 
 
 # ----------------------------------------------------------------------
@@ -144,11 +135,6 @@ def _cash_counter(db: Session, ctx: ReportContext) -> dict:
 
 def _inventory_status(db: Session, ctx: ReportContext) -> dict:
     return normalize_money(json.loads(tools.get_inventory_status_tool(db)), "get_inventory_status")
-
-
-def _compare(db: Session, ctx: ReportContext) -> dict:
-    payload = tools.get_time_comparison_tool(db, period=ctx.comparison.value)
-    return normalize_money(json.loads(payload), "get_time_comparison")
 
 
 def _best_days(db: Session, ctx: ReportContext) -> dict:
@@ -305,14 +291,6 @@ _ALL: list[Report] = [
         default_period=NamedPeriod.THIS_MONTH,
     ),
     Report(
-        id="compare_periods",
-        title="Period comparison",
-        description="This period versus the previous one — revenue, orders, average order value, with the change. Only three comparisons exist: today vs yesterday, this week vs last week, this month vs last month. Use for 'compared to', 'better than last', 'growth', 'trend'.",
-        run=_compare,
-        period="none",
-        needs_comparison=True,
-    ),
-    Report(
         id="inventory_status",
         title="Stock levels",
         description="Current stock of every item, which are below reorder threshold, out-of-stock count, total stock value. Use for 'low stock', 'what to reorder', 'inventory'. Has no period — it is always right now.",
@@ -353,8 +331,6 @@ def catalogue_for_prompt(skip: tuple[str, ...] = ()) -> str:
             needs.append("a single day")
         if report.needs_dish:
             needs.append("dish")
-        if report.needs_comparison:
-            needs.append("comparison")
         suffix = f" [takes: {', '.join(needs)}]" if needs else " [takes: nothing]"
         lines.append(f"- {report.id}: {report.description}{suffix}")
     return "\n".join(lines)
