@@ -210,6 +210,19 @@ Check these when reading. All are cheap to change.
 
 ## Next up
 
+**New (2026-12-23): one name rule, and Save no longer locks.** Status: built, for `pre-release`.
+
+- An active item's name can't be used twice, in any capitals or category. Two brands stocked at once
+  are still two items (2026-11-02): a repeat is fine when both have a brand and they differ. Add item
+  has a Brand box for this.
+- The rule covers Add item, the checklist import, renaming and Restore (`_same_name` in
+  `endpoints/inventory.py`). Adding a retired item's name says to restore it instead.
+  The purchase sheet's quick add is the exception: staff can't restore, so it adds a new item, and
+  that one then stops the retired one's Restore.
+- Only new names are checked. Repeats already in the list can still be edited, and still need the owner pass below.
+- Stock below zero (batches and the morning run can cause it) used to lock Save for the whole setup
+  grid. Now only what was typed in the grid can stop a Save.
+
 **New (2026-12-20): recipe chat.** Status: built, not released. Design and open questions are in
 `docs/RECIPE_CHAT_PLAN.md`. The owner types a recipe in Hindi, English or Hinglish
 (`/admin/ops/recipes/chat`); the model drafts one card per dish, and nothing is saved until every

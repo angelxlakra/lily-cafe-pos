@@ -92,6 +92,7 @@ const OTHER_UNITS = ['pkt', 'bottle', 'tin', 'box', 'portion'];
 function AddItem({ categories }: { categories: InventoryCategory[] }) {
   const createItem = useCreateItem();
   const [name, setName] = useState('');
+  const [brand, setBrand] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [unit, setUnit] = useState('pcs');
   const [quantity, setQuantity] = useState('0');
@@ -101,7 +102,7 @@ function AddItem({ categories }: { categories: InventoryCategory[] }) {
   // "1 pcs = 500 g": blank means not set.
   const [packSize, setPackSize] = useState('');
   const [packUnit, setPackUnit] = useState('g');
-  useUnsavedChanges([name, cost, packSize].some(text => text.trim() !== ''));
+  useUnsavedChanges([name, brand, cost, packSize].some(text => text.trim() !== ''));
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<string | null>(null);
 
@@ -117,6 +118,7 @@ function AddItem({ categories }: { categories: InventoryCategory[] }) {
     try {
       await createItem.mutateAsync({
         name,
+        brand: brand.trim() || undefined,
         category_id: categoryId ? Number(categoryId) : undefined,
         unit,
         current_quantity: Number(quantity),
@@ -126,6 +128,7 @@ function AddItem({ categories }: { categories: InventoryCategory[] }) {
       });
       setAdded(name.trim());
       setName('');
+      setBrand('');
       setQuantity('0');
       setCost('');
       setPackSize('');
@@ -139,6 +142,10 @@ function AddItem({ categories }: { categories: InventoryCategory[] }) {
       <label>
         Name
         <input type="text" required value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Milk, Eggs" />
+      </label>
+      <label>
+        Brand (optional)
+        <input type="text" maxLength={100} value={brand} onChange={e => setBrand(e.target.value)} placeholder="e.g. Amul" />
       </label>
       <div className="su-pair">
         <label>
