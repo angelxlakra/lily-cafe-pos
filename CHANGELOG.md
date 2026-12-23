@@ -117,6 +117,9 @@ and deployed.
   of being whatever was left of the GST-inclusive total
 - Ask counts a renamed dish as one dish, and two menu items with the same name
   as one, in best sellers, categories and dish performance
+- On phones, the "Add item" form no longer runs off the screen, and the buttons
+  in Edit Payment Methods stay inside the window
+- The strip behind the order screen's search box is dark in dark mode
 - Decimal payment deadlock in the payment modal
 - Dark mode text and background visibility across analytics components
 - Text overlap in the active orders table header

@@ -309,6 +309,8 @@
 .ops-menu li button:hover, .ops-menu li button:focus-visible { background: var(--ops-pill); }
 .ops-menu .pad { padding: 10px; }
 .ops-form { max-width: 360px; display: grid; gap: 12px; }
+/* minmax(0, …): a text box's own width would otherwise push the form off a phone. */
+.ops-form, .ops-form label { grid-template-columns: minmax(0, 1fr); }
 .ops-form label { display: grid; gap: 4px; font-size: 14px; color: var(--ops-muted); }
 .ops-form input, .ops-form select { min-height: 44px; color: var(--ops-fg); font-size: 16px; }
 .ops .ops-link-btn { display: inline-flex; align-items: center; text-decoration: none; }
