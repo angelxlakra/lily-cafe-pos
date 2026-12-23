@@ -243,6 +243,13 @@ then build the morning run separately. Now Vendor orders is the one place tomorr
 - Left out: filling today's run from Vendor orders (use the Morning run page), and a Mary's amount
   for yes/no items.
 
+**New (2026-12-16): retired items can come back.** Status: PR to `pre-release`.
+Retiring was already a soft delete (`is_active = false`): nothing was lost, but nothing showed it.
+Items and categories now has a "Retired items" list with Restore, owner only. Restore is
+`PATCH /items/{id}` with `is_active: true`; it brings back the item with its stock log, price
+history, counts and recipe lines as they were. It's refused (409) while an active item has the
+same name. Stock comes back at its last number, so count it before relying on it.
+
 **New (2026-12-07): the December batch.** Agreed with the owners on 2026-12-06/07. Seven pieces:
 six for Lily Cafe built in parallel (one PR each to `pre-release`), then Mary's Kitchen on top.
 Each session updates only its own bullet's **Status:** line below.
