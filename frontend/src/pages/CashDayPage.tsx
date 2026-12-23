@@ -104,7 +104,7 @@ export default function CashDayPage() {
         <div className="max-w-xl mx-auto px-4 pt-4 pb-3">
           <div className="flex items-center gap-2 mb-3">
             <Money size={24} weight="duotone" className="text-coffee-brown" />
-            <h1 className="font-heading text-xl text-coffee-brown">Cash by day</h1>
+            <h1 className="text-xl text-coffee-brown">Cash by day</h1>
             {isOwner && day !== today && (
               <button
                 onClick={() => setDay(today)}
@@ -339,7 +339,7 @@ export default function CashDayPage() {
 function Card({ title, children }: { title?: string; children: React.ReactNode }) {
   return (
     <section className="bg-white dark:bg-gray-800 rounded-2xl border border-neutral-border p-4">
-      {title && <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-neutral-text-light">{title}</h2>}
+      {title && <h2 className="font-sans mb-3 text-sm font-semibold uppercase tracking-wide text-neutral-text-light">{title}</h2>}
       {children}
     </section>
   );

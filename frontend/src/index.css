@@ -3,12 +3,23 @@
 /* Override dark mode to use class selector instead of system preference */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Playpen Sans 600 (OFL, licence beside the files), trimmed to what we use.
+   The Hindi file downloads only when a heading contains Hindi. The weight
+   range stops browsers faking a bolder cut for font-bold. */
 @font-face {
-  font-family: "Quesha";
-  src: url("/fonts/Quesha.ttf") format("truetype");
-  font-weight: 400;
-  font-style: normal;
+  font-family: "Playpen Sans";
+  src: url("/fonts/playpen-sans-600.woff2") format("woff2");
+  font-weight: 400 700;
   font-display: swap;
+  unicode-range: U+0020-007E, U+00A0-00FF, U+0131, U+0152-0153, U+2013-2014,
+    U+2018-2019, U+201C-201D, U+2022, U+2026, U+20B9, U+2190-2193, U+2212, U+2713;
+}
+@font-face {
+  font-family: "Playpen Sans";
+  src: url("/fonts/playpen-sans-600-hindi.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+  unicode-range: U+0900-097F, U+200C-200D, U+25CC;
 }
 
 /* Custom theme configuration for Lily Cafe */
@@ -54,11 +65,21 @@
   --color-neutral-background: #FFFCF7;
 
   /* Custom fonts */
-  /* The system sans: no webfont to download, so the app stays fast on a
-     phone and works on a local network with no internet. Quesha is the
-     only face we ship. */
+  /* The system sans: nothing to download, so the app stays fast on a phone
+     and works on a local network with no internet. Playpen Sans is the only
+     face we ship, and only for headings and table numbers. */
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
-  --font-heading: "Quesha", "Georgia", "Times New Roman", serif;
+  --font-heading: "Playpen Sans", var(--font-sans);
+
+  /* Sizes: 13, 14, 16, 18, 22, 28, 32. sm, base and lg are Tailwind's own. */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.35;
+  --text-xl: 1.375rem;
+  --text-xl--line-height: 1.4;
+  --text-2xl: 1.75rem;
+  --text-2xl--line-height: 1.35;
+  --text-3xl: 2rem;
+  --text-3xl--line-height: 1.25;
 
   /* Custom spacing (8px grid) */
   --spacing-18: 4.5rem;
@@ -307,6 +328,7 @@
     background-color: var(--color-neutral-background);
     color: var(--color-neutral-text-body);
     line-height: 1.6;
+    font-variant-numeric: tabular-nums; /* money and counts line up everywhere */
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -314,6 +336,34 @@
   p {
     color: var(--color-neutral-text-body);
     line-height: 1.6;
+  }
+
+  /* h1 and h2 are the notebook hand. h3 is mostly dish names and labels, so
+     it is plain; add font-heading where an h3 is a real title. */
+  h1,
+  h2 {
+    font-family: var(--font-heading);
+    font-weight: 600;
+  }
+
+  h1 {
+    font-size: var(--text-2xl);
+    line-height: var(--text-2xl--line-height);
+  }
+
+  h2 {
+    font-size: var(--text-xl);
+    line-height: var(--text-xl--line-height);
+  }
+
+  h3 {
+    font-size: var(--text-base);
+    line-height: 1.4;
+    font-weight: 600;
+  }
+
+  :where(.ops) :is(h1, h2, h3) {
+    font-weight: inherit;
   }
 }
 
@@ -326,66 +376,25 @@
     border-color var(--dur-theme) ease !important;
 }
 
-/* ponytail: headings stay unlayered, so their Quesha sizes still override
-   text-* size classes on h1–h3. Moving them into @layer base resizes 80+
-   headings; do that as a typeset pass, not here. */
-h1,
-h2,
-h3 {
-  font-family: var(--font-heading);
-  letter-spacing: 0.04em;
+/* The stock and staff pages (.ops) have their own type and lean on these
+   older sizes wherever ops.css doesn't set one. */
+:where(.ops) :is(h1, h2, h3) {
   margin-block: 0;
 }
 
-h1 {
+:where(.ops) h1 {
   font-size: clamp(2.25rem, 2vw + 1.5rem, 3rem);
   line-height: 1.1;
 }
 
-h2 {
+:where(.ops) h2 {
   font-size: clamp(1.75rem, 1.5vw + 1.1rem, 2.25rem);
   line-height: 1.2;
 }
 
-h3 {
+:where(.ops) h3 {
   font-size: clamp(1.375rem, 1vw + 1rem, 1.75rem);
   line-height: 1.3;
-}
-
-@utility font-heading {
-  font-family: var(--font-heading);
-  letter-spacing: 0.04em;
-}
-
-@utility heading-display {
-  font-family: var(--font-heading);
-  font-size: clamp(2.75rem, 3vw + 1.75rem, 3.75rem);
-  line-height: 1.05;
-  letter-spacing: 0.06em;
-}
-
-@utility heading-section {
-  font-family: var(--font-heading);
-  font-size: clamp(1.85rem, 1.8vw + 1.2rem, 2.5rem);
-  line-height: 1.2;
-  letter-spacing: 0.05em;
-}
-
-@utility heading-sub {
-  font-family: var(--font-heading);
-  font-size: clamp(1.5rem, 1.2vw + 1rem, 2rem);
-  line-height: 1.25;
-  letter-spacing: 0.04em;
-}
-
-/* A small sans label heading. Plain h1–h3 get Quesha globally, so this
-   resets the family, size and tracking for operational subheadings. */
-@utility subheading {
-  font-family: var(--font-sans) !important;
-  font-size: 0.875rem !important;
-  line-height: 1.4 !important;
-  letter-spacing: normal !important;
-  font-weight: 600;
 }
 
 @utility text-muted {
@@ -590,7 +599,7 @@ h3 {
   align-items: center;
   padding: 0.25rem 0.625rem;
   border-radius: 9999px;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 600;
   line-height: 1.2;
   transition: background-color 150ms ease, color 150ms ease;

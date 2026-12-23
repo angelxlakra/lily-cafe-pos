@@ -157,8 +157,8 @@ export default function EditOrderModal({ order, onClose, onCancelOrder }: EditOr
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-neutral-border">
           <div>
-            <h2 className="text-2xl font-bold text-neutral-text-dark">
-              Edit Order #{order.order_number}
+            <h2 className="text-neutral-text-dark">
+              Edit Order <span className="font-sans whitespace-nowrap">#{order.order_number}</span>
             </h2>
             <p className="text-sm text-muted mt-1">
               Modify items, customer name, or table number

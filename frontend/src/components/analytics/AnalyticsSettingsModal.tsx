@@ -60,7 +60,7 @@ export default function AnalyticsSettingsModal({
       >
         {/* Header */}
         <div className="flex items-center justify-between p-4 border-b border-neutral-border">
-          <h2 className="text-lg font-heading font-semibold" style={{ color: chartTheme.ink }}>
+          <h2 style={{ color: chartTheme.ink }}>
             Dashboard Settings
           </h2>
           <button

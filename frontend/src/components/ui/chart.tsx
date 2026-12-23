@@ -181,7 +181,7 @@ function ChartTooltipContent({
                   <div className="flex flex-1 items-center justify-between gap-3 leading-none">
                     <span className="text-neutral-text-muted">{itemConfig?.label || item.name}</span>
                     {item.value !== undefined && (
-                      <span className="font-mono font-medium tabular-nums text-neutral-text-dark">
+                      <span className="font-medium tabular-nums text-neutral-text-dark">
                         {typeof item.value === 'number' ? item.value.toLocaleString('en-IN') : item.value}
                       </span>
                     )}

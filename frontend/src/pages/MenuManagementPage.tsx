@@ -145,7 +145,7 @@ export default function MenuManagementPage() {
         <header className="bg-off-white border-b border-neutral-border p-4 md:p-6 flex-shrink-0">
           <div className="flex flex-wrap items-center gap-3 md:gap-4 mb-4">
             <div className="flex-1">
-              <h1 className="font-heading heading-section text-neutral-text-dark">
+              <h1 className="text-neutral-text-dark">
                 Menu
               </h1>
               <p className="text-sm text-muted mt-1">

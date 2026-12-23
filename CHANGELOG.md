@@ -94,6 +94,13 @@ and deployed.
   order numbers, on the IST calendar day
 - Modern design system and shared components; admin layout and sidebar
   streamlined
+- New type system. Headings and table numbers use Playpen Sans, an open-licence
+  handwritten face that also covers ₹ and Hindi, in place of Quesha
+- Prices, totals and counts use the plain font with lined-up digits everywhere,
+  instead of the heading or typewriter font
+- Headings now follow one set of sizes. Dish names and card labels are smaller
+  than before, and small labels are 13px instead of 12px
+- Stock and staff pages (`/admin/ops`) keep their own type
 
 ### Removed
 

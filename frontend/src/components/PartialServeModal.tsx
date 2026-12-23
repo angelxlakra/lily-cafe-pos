@@ -49,7 +49,7 @@ export default function PartialServeModal({
         <div className="flex flex-col gap-6">
           {/* Header */}
           <div>
-            <h2 className="text-2xl font-heading font-bold text-coffee-dark mb-2">
+            <h2 className="text-coffee-dark mb-2">
               Serve Items
             </h2>
             <p className="text-neutral-text-light text-sm">
@@ -81,10 +81,10 @@ export default function PartialServeModal({
 
             {/* Quantity Display */}
             <div className="text-center mb-4">
-              <span className="text-5xl font-bold font-heading text-coffee-brown">
+              <span className="text-3xl font-bold text-coffee-brown">
                 {quantityToServe}
               </span>
-              <span className="text-2xl text-neutral-text-light ml-2">
+              <span className="text-xl text-neutral-text-light ml-2">
                 / {remainingQuantity}
               </span>
             </div>
