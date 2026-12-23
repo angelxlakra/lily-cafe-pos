@@ -7,14 +7,17 @@ from datetime import date, datetime
 import pytest
 
 from app.ask.periods import (
+    align,
     DaySpec,
+    IST,
     MonthSpec,
     NamedPeriod,
     NamedSpec,
     PeriodError,
+    previous_of,
     RangeSpec,
-    SinceSpec,
     resolve,
+    SinceSpec,
 )
 
 # Sunday 20 September 2026 — the last day of the week Mon 14 to Sun 20.
@@ -187,3 +190,91 @@ def test_iso_strings_carry_no_timezone_suffix():
 )
 def test_labels(spec, label):
     assert resolve(spec, TODAY).label == label
+
+
+# ----------------------------------------------------------------------
+# The period before, and cutting it to the same point
+# ----------------------------------------------------------------------
+
+DEC_22 = date(2026, 12, 22)  # a Tuesday
+DEC_22_3PM = datetime(2026, 12, 22, 15, 0, tzinfo=IST)
+
+
+def _days(period):
+    return period.start_day, period.end_day
+
+
+def _previous(spec, today=DEC_22):
+    return previous_of(spec, resolve(spec, today), today)
+
+
+@pytest.mark.parametrize(
+    ("spec", "start", "end"),
+    [
+        (NamedSpec(name="last_week"), date(2026, 12, 7), date(2026, 12, 13)),
+        (NamedSpec(name="this_week"), date(2026, 12, 14), date(2026, 12, 20)),
+        (MonthSpec(year=2026, month=3), date(2026, 2, 1), date(2026, 2, 28)),
+        (MonthSpec(year=2026, month=1), date(2025, 12, 1), date(2025, 12, 31)),
+        (NamedSpec(name="this_month"), date(2026, 11, 1), date(2026, 11, 30)),
+        (NamedSpec(name="last_month"), date(2026, 10, 1), date(2026, 10, 31)),
+        (DaySpec(date=date(2026, 12, 15)), date(2026, 12, 8), date(2026, 12, 8)),
+        (NamedSpec(name="today"), date(2026, 12, 15), date(2026, 12, 15)),
+        (NamedSpec(name="yesterday"), date(2026, 12, 14), date(2026, 12, 14)),
+        (NamedSpec(name="last_7_days"), date(2026, 12, 9), date(2026, 12, 15)),
+        (NamedSpec(name="last_30_days"), date(2026, 10, 24), date(2026, 11, 22)),
+        (RangeSpec(start=date(2026, 12, 5), end=date(2026, 12, 9)), date(2026, 11, 30), date(2026, 12, 4)),
+        (SinceSpec(start=date(2026, 12, 20)), date(2026, 12, 17), date(2026, 12, 19)),
+        (NamedSpec(name="this_year"), date(2025, 1, 1), date(2025, 12, 31)),
+    ],
+)
+def test_previous_of(spec, start, end):
+    assert _days(_previous(spec)) == (start, end)
+
+
+def test_nothing_comes_before_all_time():
+    with pytest.raises(PeriodError, match="There is nothing earlier than all time to compare with"):
+        _previous(NamedSpec(name="all_time"))
+
+
+def test_align_cuts_the_earlier_month_to_the_same_point():
+    spec = NamedSpec(name="this_month")
+    a, b = align(resolve(spec, DEC_22), _previous(spec), DEC_22_3PM)
+    assert a == resolve(spec, DEC_22)
+    assert _days(b) == (date(2026, 11, 1), date(2026, 11, 22))
+    assert b.until_utc == b.end_utc == datetime(2026, 11, 22, 9, 30)
+    assert b.end_iso == "2026-11-22T09:30:00"
+    assert b.label == "1–22 Nov 2026, up to 3 pm"
+
+
+def test_align_works_whichever_side_is_running():
+    finished, running = resolve(MonthSpec(year=2026, month=11), DEC_22), resolve(NamedSpec(name="this_month"), DEC_22)
+    a, b = align(finished, running, DEC_22_3PM)
+    assert a.until_utc == datetime(2026, 11, 22, 9, 30)
+    assert b == running
+
+
+def test_align_cuts_a_single_day_and_says_the_minutes():
+    spec = NamedSpec(name="today")
+    _, b = align(resolve(spec, DEC_22), _previous(spec), DEC_22_3PM.replace(hour=12, minute=5))
+    assert _days(b) == (date(2026, 12, 15), date(2026, 12, 15))
+    assert b.label == "Tue 15 Dec 2026, up to 12:05 pm"
+
+
+def test_align_never_passes_the_other_periods_own_end():
+    today = date(2026, 3, 31)
+    march, feb = resolve(NamedSpec(name="this_month"), today), resolve(MonthSpec(year=2026, month=2), today)
+    assert align(march, feb, datetime(2026, 3, 31, 15, tzinfo=IST)) == (march, feb)
+
+
+def test_align_leaves_two_finished_two_running_and_all_time_alone():
+    last_week = resolve(NamedSpec(name="last_week"), DEC_22)
+    week, month = (resolve(NamedSpec(name=n), DEC_22) for n in ("this_week", "this_month"))
+    all_time = resolve(NamedSpec(name="all_time"), DEC_22)
+    for a, b in ((last_week, _previous(NamedSpec(name="last_week"))), (week, month), (week, all_time)):
+        assert align(a, b, DEC_22_3PM) == (a, b)
+
+
+def test_align_reads_a_naive_clock_as_utc():
+    spec = NamedSpec(name="this_month")
+    _, b = align(resolve(spec, DEC_22), _previous(spec), datetime(2026, 12, 22, 9, 30))
+    assert b.until_utc == datetime(2026, 11, 22, 9, 30)
