@@ -226,7 +226,7 @@ def _pair(a_key: str, a_label: str, b_key: str, b_label: str) -> Callable[[Data,
             ((a, a_label), (b, b_label)) if a_rev >= b_rev else ((b, b_label), (a, a_label))
         )
         return (
-            f"{lead_label} brought {pct(lead['revenue_percentage'])} of revenue{during(p)} "
+            f"{lead_label} brought {pct(lead['revenue_percentage'])} of sales before GST{during(p)} "
             f"({rupees(lead['revenue_rupees'])}); {other_label.lower()} {pct(other['revenue_percentage'])}."
         )
 
@@ -271,7 +271,7 @@ def _compare(d: Data, _: str, __: str | None) -> str:
     line = f"Revenue is {direction}"
     if delta:
         line += f" {rupees(abs(delta))} ({pct(abs(change.get('revenue_change_percentage') or 0))})"
-    line += f": {rupees(cur.get('revenue_rupees'))} against {rupees(prev.get('revenue_rupees'))} before"
+    line += f": {rupees(cur.get('revenue_rupees'))} against {rupees(prev.get('revenue_rupees'))} by the same point before"
     orders_delta = change.get("orders_change") or 0
     if orders_delta:
         line += f", with {abs(int(orders_delta))} {'more' if orders_delta > 0 else 'fewer'} orders"

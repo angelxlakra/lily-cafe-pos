@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from app.ask.captions import caption_for
 from app.crud.crud_analytics import get_parcel_vs_dinein_tool, get_time_comparison_tool
 from tests.ask_helpers import ist, make_dish, paid_order
 
@@ -88,3 +89,28 @@ def test_dine_in_is_dine_in_items_before_gst(db_session):
 def test_no_sales_is_zero_on_both_sides(db_session):
     r = json.loads(get_parcel_vs_dinein_tool(db_session))
     assert set(r["parcel"].values()) == {0} and set(r["dine_in"].values()) == {0}
+
+
+def test_comparison_caption_says_both_sides_stop_at_the_same_point():
+    data = {
+        "current": {"revenue_rupees": 900},
+        "previous": {"revenue_rupees": 600},
+        "change": {"revenue_change_rupees": 300, "revenue_change_percentage": 50, "orders_change": 2},
+    }
+    assert "against ₹600 by the same point before" in caption_for("compare_periods", data, "", None)
+
+
+@pytest.mark.parametrize(
+    "report_id, first, second",
+    [
+        ("parcel_vs_dinein", "dine_in", "parcel"),
+        ("veg_vs_nonveg", "vegetarian", "non_vegetarian"),
+        ("beverage_vs_food", "food", "beverages"),
+    ],
+)
+def test_split_captions_say_before_gst(report_id, first, second):
+    data = {
+        first: {"revenue_rupees": 200, "revenue_percentage": 66.67},
+        second: {"revenue_rupees": 100, "revenue_percentage": 33.33},
+    }
+    assert "of sales before GST" in caption_for(report_id, data, "", None)

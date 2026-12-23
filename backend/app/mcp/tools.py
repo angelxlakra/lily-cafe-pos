@@ -300,8 +300,10 @@ def register_tools(mcp: MCPServer) -> None:
         ] = "today_vs_yesterday",
     ) -> dict:
         """Compare one period against the one before it — revenue, order count and
-        average order value, with the change and percentage change for each. Use
-        for trend, growth and 'how are we doing versus' questions.
+        average order value, with the change and percentage change for each. Both
+        sides stop at the same point, so the previous figure is not a full day,
+        week or month. Use for trend, growth and 'how are we doing versus'
+        questions.
         """
         return _run(
             "get_time_comparison",
