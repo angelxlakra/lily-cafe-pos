@@ -12,14 +12,13 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Literal
 
-from sqlalchemy import and_, func
 from sqlalchemy.orm import Session
 
+from app.ask import metrics
+from app.ask.metrics import Measure, Scope
 from app.ask.periods import NamedPeriod, ResolvedPeriod
 from app.crud import crud_analytics as tools
-from app.crud.crud_analytics import get_time_filter, to_ist_timestamp
 from app.mcp.units import normalize_money
-from app.models.models import Order, OrderStatus
 
 
 class Comparison(StrEnum):
@@ -68,6 +67,54 @@ def _ranged(tool_name: str, fn, *, limit: bool = False) -> RunFn:
     return run
 
 
+# The five cards below take their sales, orders and quantities from metrics, so
+# they match every other block. The rest of each card still comes from its tool.
+
+_sales_card = _ranged("get_revenue_data", tools.get_revenue_data_tool)
+_category_card = _ranged("get_category_performance", tools.get_category_performance_tool)
+
+
+def _sales_summary(db: Session, ctx: ReportContext) -> dict:
+    whole = metrics.totals(db, ctx.period)
+    return _sales_card(db, ctx) | {
+        "total_revenue_rupees": whole.value(Measure.SALES),
+        "total_orders": whole.orders,
+        "average_order_value_rupees": whole.value(Measure.AVERAGE_ORDER),
+    }
+
+
+def _top_items(db: Session, ctx: ReportContext) -> dict:
+    dishes = sorted(metrics.by_dish(db, ctx.period), key=lambda g: g.totals.quantity, reverse=True)
+    return {
+        "top_products": [
+            {
+                "name": g.name,
+                "quantity_sold": g.totals.quantity,
+                "revenue_rupees": g.totals.value(Measure.SALES),
+            }
+            for g in dishes[: ctx.limit]
+        ]
+    }
+
+
+def _category_performance(db: Session, ctx: ReportContext) -> dict:
+    card = _category_card(db, ctx)
+    sold = {g.name: g.totals for g in metrics.by_category(db, ctx.period)}
+    total_paise = sum(t.sales_paise for t in sold.values())
+    for category in card["categories"]:
+        t = sold.get(category["name"], metrics.Totals())
+        dishes = metrics.by_dish(db, ctx.period, Scope("category", category["name"])) if t.orders else []
+        category |= {
+            "revenue_rupees": t.value(Measure.SALES),
+            "order_count": t.orders,
+            "avg_order_value_rupees": t.value(Measure.AVERAGE_ORDER),
+            "revenue_percentage": round(t.sales_paise / total_paise * 100, 2) if total_paise else 0,
+            "top_item": max(dishes, key=lambda g: g.totals.quantity).name if dishes else None,
+        }
+    card["categories"].sort(key=lambda c: c["revenue_rupees"], reverse=True)
+    return card
+
+
 def _dish_details(db: Session, ctx: ReportContext) -> dict:
     payload = tools.get_menu_item_details_tool(
         db,
@@ -75,7 +122,19 @@ def _dish_details(db: Session, ctx: ReportContext) -> dict:
         start_date=ctx.period.start_iso,
         end_date=ctx.period.end_iso,
     )
-    return normalize_money(json.loads(payload), "get_menu_item_details")
+    card = normalize_money(json.loads(payload), "get_menu_item_details")
+    if "performance" not in card:  # no such dish
+        return card
+    sold = metrics.totals(db, ctx.period, Scope("dish", ctx.dish))
+    all_orders = metrics.totals(db, ctx.period).orders
+    card["performance"] |= {
+        "quantity_sold": sold.quantity,
+        "revenue_rupees": sold.value(Measure.SALES),
+        "order_count": sold.orders,
+        "avg_quantity_per_order": round(sold.quantity / sold.orders, 2) if sold.orders else 0,
+        "frequency": round(sold.orders / all_orders, 2) if all_orders else 0,
+    }
+    return card
 
 
 def _cash_counter(db: Session, ctx: ReportContext) -> dict:
@@ -94,30 +153,16 @@ def _compare(db: Session, ctx: ReportContext) -> dict:
 
 def _best_days(db: Session, ctx: ReportContext) -> dict:
     """Revenue per IST calendar day, with the best and worst days picked out."""
-    rows = (
-        db.query(
-            func.date(to_ist_timestamp(Order.created_at)).label("day"),
-            func.sum(Order.total_amount).label("revenue_paise"),
-            func.count(Order.id).label("orders"),
-        )
-        .filter(
-            and_(
-                Order.status == OrderStatus.PAID,
-                *get_time_filter(ctx.period.start_utc, ctx.period.end_utc),
-            )
-        )
-        .group_by("day")
-        .order_by(func.sum(Order.total_amount).desc())
-        .all()
-    )
     days = [
         {
-            "date": str(row.day),
-            "revenue_rupees": round((row.revenue_paise or 0) / 100, 2),
-            "orders": int(row.orders),
+            "date": b.start.isoformat(),
+            "revenue_rupees": b.totals.value(Measure.SALES),
+            "orders": b.totals.orders,
         }
-        for row in rows
+        for b in metrics.by_day(db, ctx.period)
+        if b.totals.orders
     ]
+    days.sort(key=lambda d: d["revenue_rupees"], reverse=True)
     total = sum(d["revenue_rupees"] for d in days)
     return {
         "days": days,
@@ -150,7 +195,7 @@ _ALL: list[Report] = [
         id="sales_summary",
         title="Sales",
         description="Total revenue, number of paid orders, average order value, and revenue split by cash/UPI/card. The default for 'how were sales' or 'how much did we make'.",
-        run=_ranged("get_revenue_data", tools.get_revenue_data_tool),
+        run=_sales_summary,
         default_period=NamedPeriod.TODAY,
     ),
     Report(
@@ -164,7 +209,7 @@ _ALL: list[Report] = [
         id="top_items",
         title="Best selling items",
         description="Menu items ranked by quantity sold, with revenue for each. Use for 'best selling', 'which dish performed best', 'what sells most'.",
-        run=_ranged("get_product_data", tools.get_product_data_tool, limit=True),
+        run=_top_items,
         default_period=NamedPeriod.THIS_MONTH,
     ),
     Report(
@@ -186,7 +231,7 @@ _ALL: list[Report] = [
         id="category_performance",
         title="Category performance",
         description="Every menu category: revenue, share of revenue, orders, top item. Use for 'how are beverages doing', 'which category', 'category breakdown'.",
-        run=_ranged("get_category_performance", tools.get_category_performance_tool),
+        run=_category_performance,
         default_period=NamedPeriod.THIS_MONTH,
     ),
     Report(

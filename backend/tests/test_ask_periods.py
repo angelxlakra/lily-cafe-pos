@@ -7,17 +7,17 @@ from datetime import date, datetime
 import pytest
 
 from app.ask.periods import (
-    align,
-    DaySpec,
     IST,
+    DaySpec,
     MonthSpec,
     NamedPeriod,
     NamedSpec,
     PeriodError,
-    previous_of,
     RangeSpec,
-    resolve,
     SinceSpec,
+    align,
+    previous_of,
+    resolve,
 )
 
 # Sunday 20 September 2026 — the last day of the week Mon 14 to Sun 20.
