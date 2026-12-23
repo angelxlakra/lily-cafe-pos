@@ -1,7 +1,7 @@
 // Run with: npm test
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { expandTemplate, greeting, groupOrders, parseOrderQuantity, renderMessage, showAmount, startQuantity, suggestQuantity, unitFor } from '../src/utils/orderMessage.ts';
+import { expandTemplate, greeting, groupOrders, parseOrderQuantity, splitMorningRun, renderMessage, showAmount, startQuantity, suggestQuantity, unitFor } from '../src/utils/orderMessage.ts';
 
 const item = (over: Record<string, unknown>) => ({
   id: 1, name: 'Chicken boneless', unit: 'kg', current_quantity: '1', min_threshold: '3',
@@ -109,4 +109,19 @@ test("a vendor's own template fills in every placeholder, every time it appears"
     assert.equal(expandTemplate(blank, { vendor: 'Raju', date, lines }), renderMessage(lines, 22));
   }
   assert.equal(expandTemplate('{greeting}! {items}', { vendor: '', date, lines: [] }), 'Good evening! ');
+});
+
+test('morning run vendors are picked out by their setting, not their name', () => {
+  const vendors = [
+    { id: 1, name: 'Sabji market', on_morning_run: true },
+    { id: 2, name: 'Lakshmi Dairy' },
+    { id: 3, name: 'Chicken shop', on_morning_run: true },
+  ];
+  const groups = groupOrders([
+    item({ id: 1, default_vendor_id: 1 }), item({ id: 2, default_vendor_id: 2 }),
+    item({ id: 3, default_vendor_id: 3 }), item({ id: 4 }),
+  ], vendors);
+  const { morning, others } = splitMorningRun(groups);
+  assert.deepEqual(morning.map(g => g.vendor?.name), ['Chicken shop', 'Sabji market']);
+  assert.deepEqual(others.map(g => g.vendor?.name ?? 'Unassigned'), ['Lakshmi Dairy', 'Unassigned']);
 });

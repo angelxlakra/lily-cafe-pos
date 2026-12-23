@@ -10,6 +10,7 @@
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { CaretDown } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { useAuth } from '../hooks/useAuth';
@@ -18,7 +19,7 @@ import { describeApiError } from '../utils/apiError';
 import { formatQty } from '../utils/countQuantity';
 import { toast } from '../utils/toast';
 import {
-  expandTemplate, groupOrders, isDaily, parseOrderQuantity, showAmount, startQuantity, unitFor,
+  expandTemplate, groupOrders, isDaily, parseOrderQuantity, showAmount, splitMorningRun, startQuantity, unitFor,
   type OrderGroup, type OrderLine,
 } from '../utils/orderMessage';
 import { isFixedPrice, useMarketRun, useMergeMarketRunPlan, type MarketRunLine } from './marketRunApi';
@@ -29,14 +30,23 @@ type Edit = { on?: boolean; lily?: string; marys?: string };
 type Edits = Record<number, Edit>;
 
 // Kept through the trip to WhatsApp: a phone may drop this page while another app is open.
+// So are which cards are open, so the owner comes back to the order they were on.
 const draftKey = (day: string) => `vendor-orders:${day}`;
-const readDraft = (day: string): Edits => {
+const openKey = (day: string) => `vendor-orders-open:${day}`;
+function readStored<T extends object>(key: string): T {
   try {
-    return JSON.parse(sessionStorage.getItem(draftKey(day)) ?? '{}');
+    return JSON.parse(sessionStorage.getItem(key) ?? '{}');
   } catch {
-    return {};
+    return {} as T;
   }
-};
+}
+function store(key: string, value: object) {
+  try {
+    sessionStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Storage off: it lasts until the page is left.
+  }
+}
 
 const dayLabel = (day: string) =>
   new Date(`${day}T00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -68,15 +78,19 @@ function Orders({ day }: { day: string }) {
   const vendors = vendorsQuery.data;
   const groups = useMemo(() => groupOrders(items ?? [], vendors ?? []), [items, vendors]);
 
-  const [edits, setEdits] = useState<Edits>(() => readDraft(day));
+  const [edits, setEdits] = useState<Edits>(() => readStored(draftKey(day)));
   const change = (next: (current: Edits) => Edits) => setEdits(current => {
     const edited = next(current);
-    try {
-      sessionStorage.setItem(draftKey(day), JSON.stringify(edited));
-    } catch {
-      // Storage off: changes last until the page is left.
-    }
+    store(draftKey(day), edited);
     return edited;
+  });
+  // Cards the owner opened or closed by hand; the rest follow VendorOrder's default.
+  const [opened, setOpened] = useState<Record<string, boolean>>(() => readStored(openKey(day)));
+  const setOpen = (key: string, open: boolean | undefined) => setOpened(current => {
+    const { [key]: _, ...rest } = current;
+    const next = open === undefined ? rest : { ...rest, [key]: open };
+    store(openKey(day), next);
+    return next;
   });
 
   const error = itemsQuery.error ?? vendorsQuery.error ?? runQuery.error;
@@ -87,6 +101,25 @@ function Orders({ day }: { day: string }) {
   }
 
   const lowCount = items.filter(item => item.is_low_stock).length;
+  const { morning, others } = splitMorningRun(groups);
+  const card = (group: OrderGroup<InventoryItem>) => {
+    const key = String(group.vendor?.id ?? 'unassigned');
+    return (
+      <VendorOrder
+        key={key}
+        group={group}
+        day={day}
+        runLines={group.vendor?.on_morning_run ? runQuery.data.run?.lines ?? [] : null}
+        isOwner={isOwner}
+        edits={edits}
+        open={opened[key]}
+        onOpen={open => setOpen(key, open)}
+        onEdit={(id, edit) => change(current => ({ ...current, [id]: { ...current[id], ...edit } }))}
+        onSaved={ids => change(current =>
+          Object.fromEntries(Object.entries(current).filter(([id]) => !ids.includes(Number(id)))))}
+      />
+    );
+  };
 
   return (
     <div className="ops-order">
@@ -95,7 +128,7 @@ function Orders({ day }: { day: string }) {
         <p>
           For {dayLabel(day)}.{' '}
           {lowCount === 0 ? 'Nothing is low.' : `${lowCount} ${lowCount === 1 ? 'item is' : 'items are'} low.`}{' '}
-          Everyday and low items are already ticked. Check the amounts, then copy the message into WhatsApp.
+          Tap a vendor to open their order. Everyday and low items are already ticked: check the amounts, then copy the message into WhatsApp.
         </p>
         <p className="muted">Low items start at enough to reach twice the alert level.</p>
         {isOwner && !vendors.some(v => v.on_morning_run) && (
@@ -105,19 +138,18 @@ function Orders({ day }: { day: string }) {
         )}
       </div>
 
-      {groups.map(group => (
-        <VendorOrder
-          key={group.vendor?.id ?? 'unassigned'}
-          group={group}
-          day={day}
-          runLines={group.vendor?.on_morning_run ? runQuery.data.run?.lines ?? [] : null}
-          isOwner={isOwner}
-          edits={edits}
-          onEdit={(id, edit) => change(current => ({ ...current, [id]: { ...current[id], ...edit } }))}
-          onSaved={ids => change(current =>
-            Object.fromEntries(Object.entries(current).filter(([id]) => !ids.includes(Number(id)))))}
-        />
-      ))}
+      {morning.length > 0 && (
+        <section aria-labelledby="order-morning" className="ops-order-group">
+          <h2 id="order-morning">Morning run</h2>
+          {morning.map(card)}
+        </section>
+      )}
+      {others.length > 0 && (
+        <section aria-labelledby="order-others" className="ops-order-group">
+          <h2 id="order-others">{morning.length > 0 ? 'Other vendors' : 'Vendors'}</h2>
+          {others.map(card)}
+        </section>
+      )}
     </div>
   );
 }
@@ -141,11 +173,14 @@ interface VendorOrderProps {
   runLines: MarketRunLine[] | null;
   isOwner: boolean;
   edits: Edits;
+  /** Set when the owner opened or closed this card; undefined follows the default. */
+  open: boolean | undefined;
+  onOpen: (open: boolean | undefined) => void;
   onEdit: (id: number, edit: Edit) => void;
   onSaved: (ids: number[]) => void;
 }
 
-function VendorOrder({ group, day, runLines, isOwner, edits, onEdit, onSaved }: VendorOrderProps) {
+function VendorOrder({ group, day, runLines, isOwner, edits, open, onOpen, onEdit, onSaved }: VendorOrderProps) {
   const { vendor } = group;
   const merge = useMergeMarketRunPlan();
   const [copied, setCopied] = useState(false);
@@ -204,6 +239,7 @@ function VendorOrder({ group, day, runLines, isOwner, edits, onEdit, onSaved }: 
       onSuccess: () => {
         setChecked(false);
         onSaved(everything.map(item => item.id));
+        onOpen(undefined); // back to the default: on the run, so it folds to its summary
         toast.success(`${vendor!.name}: ${dayLabel(day)} run updated`);
       },
     });
@@ -226,9 +262,21 @@ function VendorOrder({ group, day, runLines, isOwner, edits, onEdit, onSaved }: 
     }
   };
 
+  // A morning run vendor is done once the run has their order and nothing here differs from it.
+  // Done, they fold to a summary; until then, with something to order, they stay open.
+  // Every other vendor opens on a tap.
+  const done = onRun && planned && changes.length === 0;
+  const isOpen = open ?? (onRun && !done && ticked.length > 0);
+  const name = vendor ? vendor.name : 'Unassigned';
+  const lowCount = [...group.daily, ...group.low].filter(item => item.is_low_stock).length;
+  const summary = done
+    ? `On the run for ${dayLabel(day)} · ${ticked.length} ${ticked.length === 1 ? 'item' : 'items'}`
+    : [lowCount > 0 && `${lowCount} low`, ticked.length > 0 && `${ticked.length} to order`].filter(Boolean).join(' · ') || 'Nothing low';
+  const bodyId = `${cardId}-body`;
+
   const section = (title: string, list: InventoryItem[]) => list.length > 0 && (
     <>
-      <h3>{title}</h3>
+      <h4>{title}</h4>
       <ul className="ops-order-lines">
         {list.map(item => {
           const row = rows.get(item.id)!;
@@ -257,19 +305,32 @@ function VendorOrder({ group, day, runLines, isOwner, edits, onEdit, onSaved }: 
     <section aria-labelledby={cardId} className="ops-approve">
       <div className="chg">
         <div className="top">
-          <div>
-            <h2 id={cardId}>{vendor ? vendor.name : 'Unassigned'}</h2>
-            {vendor ? (
-              <VendorPhone vendor={vendor} canEdit={isOwner} />
-            ) : (
-              <p className="muted">
-                No usual vendor set.{' '}
-                {isOwner && <Link to="/admin/ops/setup">Set vendors in Items and categories</Link>}
-              </p>
-            )}
-          </div>
-          {onRun && <span className="tag">Morning run</span>}
+          <h3 id={cardId}>
+            <button type="button" className="ops-order-head" aria-expanded={isOpen} aria-controls={bodyId} onClick={() => onOpen(!isOpen)}>
+              <CaretDown size={18} weight="bold" aria-hidden="true" className={isOpen ? 'open' : undefined} />
+              <span>
+                <span className="nm">{name}</span>
+                <span className="muted">{summary}</span>
+              </span>
+            </button>
+          </h3>
+          {done && (
+            <button type="button" className="btn ghost" onClick={() => onOpen(!isOpen)} aria-label={`${isOpen ? 'Close' : 'Preview'} ${name} order`}>
+              {isOpen ? 'Close' : 'Preview'}
+            </button>
+          )}
         </div>
+
+        {/* Hidden, not removed: a half-edited card keeps its state while folded. */}
+        <div id={bodyId} hidden={!isOpen}>
+        {vendor ? (
+          <VendorPhone vendor={vendor} canEdit={isOwner} />
+        ) : (
+          <p className="muted">
+            No usual vendor set.{' '}
+            {isOwner && <Link to="/admin/ops/setup">Set vendors in Items and categories</Link>}
+          </p>
+        )}
 
         {editingDaily ? (
           <EverydayEditor items={everything} split={onRun} onDone={() => setEditingDaily(false)} />
@@ -324,6 +385,7 @@ function VendorOrder({ group, day, runLines, isOwner, edits, onEdit, onSaved }: 
             {merge.isError && <p role="alert" className="err">Not added to the run. {describeApiError(merge.error)}</p>}
           </>
         )}
+        </div>
       </div>
     </section>
   );
@@ -423,7 +485,7 @@ function EverydayEditor({ items, split, onDone }: { items: InventoryItem[]; spli
       if (rows.some(bad)) return;
       if (changed.length === 0) onDone(); else save.mutate();
     }}>
-      <h3>Everyday items</h3>
+      <h4>Everyday items</h4>
       <p className="muted">Tick what comes every day, even when it isn't low, and how much. Untick one to stop it.</p>
       <ul className="ops-order-lines">
         {rows.map(row => (
