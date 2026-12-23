@@ -264,8 +264,9 @@ def register_tools(mcp: MCPServer) -> None:
     def get_parcel_vs_dinein(
         start_date: str | None = None, end_date: str | None = None
     ) -> dict:
-        """Takeaway (parcel) versus dine-in: order count, revenue, average order
-        value and the share of the total for each.
+        """Takeaway (parcel) versus dine-in: order count, revenue before GST,
+        average order value and the share of the total for each. An order with
+        both kinds of item counts on both sides.
         """
         return _run(
             "get_parcel_vs_dinein",
