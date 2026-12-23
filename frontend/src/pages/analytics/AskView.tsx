@@ -1,255 +1,239 @@
-// Ask — natural-language questions about the cafe, answered by fixed reports.
+// Ask: one page that changes, not a chat.
 //
-// Built for a phone first: quick-question chips, a scrolling thread, and a
-// composer pinned to the bottom. Every answer shows which report and which
-// period it is, so a misread question is visible rather than silent.
+// A question, a bar or a dish opens a page; a pill or toggle changes the one
+// that is open. Pages stay in memory, so Back (ours or the phone's) shows the
+// earlier one as it was, without asking the server again.
 
-import { ArrowCounterClockwise, PaperPlaneRight } from '@phosphor-icons/react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { CaretLeft } from '@phosphor-icons/react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 
-import { askQuestion, type AskResponse, type RouterDecision } from '../../api/ask';
-import TodayCard from '../../components/ask/TodayCard';
-import { ReportView } from '../../components/ask/renderers';
-import { cn } from '../../utils/cn';
+import { askQuestion, type Change, type Plan } from '../../api/ask';
+import AnswerPage from '../../components/ask/AnswerPage';
+import AskHome from '../../components/ask/AskHome';
+import { addRecent, buildRequest, openPage, replacePage, type Page } from '../../components/ask/answer';
+import { Sheet } from '../../components/ask/Controls';
+import { Row } from '../../components/ask/parts';
+import { describeApiError } from '../../utils/apiError';
 
-const QUICK_QUESTIONS = [
-  'Sales today',
-  'Sales this week',
-  'Top items this month',
-  'Best day this month',
-  'Are we doing better than last week?',
-  'Low stock',
-  'Cash counter today',
-];
+type Input = { question: string } | { plan: Plan; change?: Change };
 
-type Message =
-  | { id: number; role: 'user'; text: string }
-  | { id: number; role: 'assistant'; response: AskResponse }
-  | { id: number; role: 'assistant'; error: string }
-  | { id: number; role: 'assistant'; pending: true };
+const greeting = () => {
+  const hour = new Date().getHours();
+  return hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+};
+
+const sentence = (text: string) => text[0].toUpperCase() + text.slice(1);
 
 export default function AskView() {
-  const [messages, setMessages] = useState<Message[]>([]);
+  const navigate = useNavigate();
+  const { state } = useLocation();
+  // Marks our own history entries: after a reload the pages they point to are gone.
+  const [visit] = useState(() => String(Math.random()));
+  const [pages, setPages] = useState<Page[]>([]);
+  const [recent, setRecent] = useState<Page[]>([]);
+  const [showRecent, setShowRecent] = useState(false);
   const [draft, setDraft] = useState('');
-  const [busy, setBusy] = useState(false);
-  const context = useRef<{ decision: RouterDecision | null; question: string | null }>({
-    decision: null,
-    question: null,
-  });
-  const nextId = useRef(1);
-  const bottom = useRef<HTMLDivElement>(null);
-  const input = useRef<HTMLInputElement>(null);
+  const [pending, setPending] = useState<{ title: string; opens: boolean } | null>(null);
+  const [notice, setNotice] = useState<{ text: string; retry?: () => void } | null>(null);
 
+  const depth: number = state?.ask === visit && state.depth <= pages.length ? state.depth : 0;
+  const stack = pages.slice(0, depth);
+  const page: Page | undefined = stack[depth - 1];
+  const opening = pending?.opens ?? false;
+
+  const latest = useRef(0);
+  const homeScroll = useRef(0);
+  const scrollTo = useRef<number | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const started = useRef(false);
+
+  // The browser's own scroll memory would override ours on Back.
   useEffect(() => {
-    bottom.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [messages]);
+    const before = history.scrollRestoration;
+    history.scrollRestoration = 'manual';
+    return () => {
+      history.scrollRestoration = before;
+    };
+  }, []);
 
-  const send = useCallback(
-    async (question: string) => {
-      const text = question.trim();
-      if (!text || busy) return;
-      setDraft('');
-      setBusy(true);
+  // Leaving a page drops whatever it was waiting for.
+  useEffect(() => {
+    latest.current++;
+    setPending(null);
+    setNotice(null);
+  }, [depth]);
 
-      const userId = nextId.current++;
-      const pendingId = nextId.current++;
-      setMessages((prev) => [
-        ...prev,
-        { id: userId, role: 'user', text },
-        { id: pendingId, role: 'assistant', pending: true },
-      ]);
+  // A new page starts at its title; Back returns to where the owner was.
+  useLayoutEffect(() => {
+    if (!started.current) {
+      started.current = true;
+      return;
+    }
+    window.scrollTo(0, scrollTo.current ?? page?.scrollY ?? homeScroll.current);
+    scrollTo.current = null;
+    heading.current?.focus({ preventScroll: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [depth, opening]);
 
-      try {
-        const response = await askQuestion({
-          question: text,
-          previous: context.current.decision,
-          previous_question: context.current.question,
-        });
-        // Carry context for clarifications too: after "Which one did you
-        // mean?", the owner's next message is the answer, not a new question.
-        context.current = { decision: response.decision, question: text };
-        setMessages((prev) => prev.map((m) => (m.id === pendingId ? { id: pendingId, role: 'assistant', response } : m)));
-      } catch (err) {
-        const message = describeError(err);
-        setMessages((prev) => prev.map((m) => (m.id === pendingId ? { id: pendingId, role: 'assistant', error: message } : m)));
-      } finally {
-        setBusy(false);
+  const run = async (input: Input, title: string, opens: boolean) => {
+    if (pending) return;
+    const mine = ++latest.current;
+    const wasAt = window.scrollY;
+    const asked = 'question' in input;
+    setNotice(null);
+    if (opens) scrollTo.current = 0;
+    setPending({ title, opens });
+    const stay = (text: string, retry?: () => void) => {
+      if (opens) scrollTo.current = wasAt;
+      setNotice({ text, retry });
+      setPending(null);
+    };
+
+    try {
+      const response = await askQuestion(buildRequest(input, page ?? null));
+      if (mine !== latest.current) return;
+      // A tap or a change that can't be done leaves the page as it is.
+      if (!asked && response.kind !== 'answer') {
+        stay(response.message ?? 'That couldn’t be shown.');
+        return;
       }
-    },
-    [busy],
-  );
-
-  const reset = () => {
-    context.current = { decision: null, question: null };
-    setMessages([]);
-    input.current?.focus();
+      const next: Page = { title: sentence(response.title ?? title), response, scrollY: 0 };
+      // After a retry the words are still in the box.
+      if (asked) setDraft((typed) => (typed === input.question ? '' : typed));
+      if (response.kind === 'answer') setRecent((list) => addRecent(list, next));
+      setPending(null);
+      // The reply to "Which one did you mean?" takes that page's place.
+      if (!opens || page?.response.kind === 'clarify') {
+        if (opens) scrollTo.current = 0;
+        setPages(replacePage(stack, next));
+        return;
+      }
+      show(next, wasAt);
+    } catch (error) {
+      if (mine !== latest.current) return;
+      if (asked) setDraft((typed) => typed || input.question);
+      stay(describeApiError(error), () => run(input, title, opens));
+    }
   };
 
+  const show = (next: Page, wasAt: number) => {
+    scrollTo.current = 0;
+    if (!page) homeScroll.current = wasAt;
+    setPages(openPage(stack.map((p) => (p === page ? { ...p, scrollY: wasAt } : p)), next));
+    navigate('.', { state: { ask: visit, depth: depth + 1 } });
+  };
+
+  const open = (title: string, plan: Plan) => run({ plan }, title, true);
+  const change = (input: Change) => page?.response.plan && run({ plan: page.response.plan, change: input }, page.title, false);
+  const askFor = (question: string) => {
+    const text = question.trim();
+    if (!text || pending) return;
+    setDraft('');
+    run({ question: text }, sentence(text), true);
+  };
+
+  const response = page?.response;
+  const deadEnd = !opening && response?.kind === 'unsupported';
+  const cup = !opening && (!page || deadEnd);
+  const said = notice && (
+    <div role="alert" className="mx-auto flex max-w-[1080px] items-center justify-between gap-x-3 pb-2">
+      <p>{notice.text}</p>
+      {notice.retry && (
+        <button type="button" className="min-h-12 shrink-0 px-2 font-medium text-coffee-brown underline" onClick={notice.retry}>
+          Try again
+        </button>
+      )}
+    </div>
+  );
+
   return (
-    <div className="flex h-full flex-col">
-      {/* Quick questions */}
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {QUICK_QUESTIONS.map((q) => (
+    <div className="ask-page mx-auto w-full max-w-[1080px] pb-28">
+      <div className="flex items-center justify-between">
+        {depth > 0 ? (
           <button
-            key={q}
             type="button"
-            onClick={() => send(q)}
-            disabled={busy}
-            className="shrink-0 rounded-full border border-neutral-border bg-neutral-background px-3 py-1.5 text-sm text-neutral-text-body active:bg-cream disabled:opacity-50"
+            onClick={() => navigate(-1)}
+            aria-label={`Back to ${stack[depth - 2]?.title ?? 'the start'}`}
+            className="flex min-h-12 items-center gap-1.5 pr-3 font-medium text-neutral-text-light"
           >
-            {q}
+            <CaretLeft size={14} weight="bold" aria-hidden /> Back
           </button>
-        ))}
-      </div>
-
-      {/* Thread */}
-      <div className="flex-1 space-y-3 overflow-y-auto pb-28 lg:pb-4">
-        <TodayCard />
-        {messages.length === 0 && (
-          <div className="rounded-xl border border-dashed border-neutral-border p-4 text-sm text-neutral-text-light">
-            Ask in English, Hindi or Hinglish — “which dish sold best since August?”, “kal ka cash counter”,
-            “sabse zyada revenue kis din hua?”. Every answer shows the period it covers.
-          </div>
+        ) : <span />}
+        {recent.length > 0 && (
+          <button type="button" aria-haspopup="dialog" onClick={() => setShowRecent(true)} className="min-h-12 pl-3 font-medium text-neutral-text-light">
+            Recent
+          </button>
         )}
-        {messages.map((m) => (
-          <MessageView key={m.id} message={m} onPick={send} />
-        ))}
-        <div ref={bottom} />
       </div>
 
-      {/* Composer */}
+      <h1 ref={heading} tabIndex={-1} className={`ask-title pt-2 pb-4 break-words text-neutral-text-dark ${cup ? 'ask-cup' : ''}`}>
+        {opening ? pending!.title : page?.title ?? greeting()}
+      </h1>
+
+      {opening ? (
+        <p role="status" className="text-lg text-neutral-text-light">Looking…</p>
+      ) : (
+        <div key={depth} aria-busy={!!pending} className={`animate-fade-in ${pending ? 'opacity-60' : ''}`}>
+          {!page && <AskHome onOpen={open} onAsk={askFor} />}
+          {response?.kind === 'answer' && (
+            <AnswerPage
+              response={response}
+              onOpen={open}
+              onChange={change}
+              onRetry={() => response.plan && run({ plan: response.plan }, page!.title, false)}
+            />
+          )}
+          {(response?.kind === 'clarify' || deadEnd) && (
+            <div className="max-w-[34em]">
+              <p className="mb-4 text-xl leading-snug text-neutral-text-dark">{response!.message}</p>
+              <div className="border-t border-neutral-border">
+                {response!.candidates.map((c) => <Row key={c} name={c} onOpen={() => askFor(c)} />)}
+                {response!.suggestions.map((s) => <Row key={s.label} name={s.label} onOpen={() => open(s.label, s.plan)} />)}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          send(draft);
+          (document.activeElement as HTMLElement | null)?.blur();
+          askFor(draft);
         }}
-        // Below lg the admin layout scrolls as a document, so "sticky" would
-        // just sit at the end of the thread; pin to the viewport instead.
-        className="fixed inset-x-0 bottom-[var(--admin-bar)] z-30 flex items-center gap-2 border-t border-neutral-border bg-neutral-background px-4 pt-3 pb-3 lg:sticky lg:bottom-0 lg:inset-x-auto lg:-mx-4"
+        className="fixed right-0 bottom-[var(--admin-bar)] left-[var(--admin-side)] z-30 border-t border-neutral-border bg-neutral-background px-4 py-2.5"
       >
-        {messages.length > 0 && (
-          <button
-            type="button"
-            onClick={reset}
-            aria-label="Start over"
-            title="Start over"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-neutral-text-light active:bg-cream"
-          >
-            <ArrowCounterClockwise size={20} />
-          </button>
-        )}
-        <input
-          ref={input}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder="Ask about sales, items, stock…"
-          enterKeyHint="send"
-          autoComplete="off"
-          autoCapitalize="sentences"
-          className="h-11 min-w-0 flex-1 rounded-full border border-neutral-border bg-white px-4 text-base text-neutral-text-dark placeholder:text-neutral-text-muted focus:outline-none focus:ring-2 focus:ring-coffee-brown/40 dark:bg-off-white"
-        />
-        <button
-          type="submit"
-          disabled={busy || !draft.trim()}
-          aria-label="Send"
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-coffee-brown text-white disabled:opacity-40"
-        >
-          <PaperPlaneRight size={20} weight="fill" />
-        </button>
+        {/* Down here it is in view wherever the page is scrolled to. */}
+        {said}
+        <div className="mx-auto flex max-w-[1080px] gap-2">
+          <input
+            type="text"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder="Ask or change something…"
+            aria-label="Ask or change something"
+            enterKeyHint="go"
+            autoComplete="off"
+            maxLength={500}
+            className="input-field min-h-12 min-w-0 flex-1"
+          />
+          <button type="submit" className="btn-primary" aria-disabled={!!pending || !draft.trim()}>Ask</button>
+        </div>
       </form>
-    </div>
-  );
-}
 
-function MessageView({ message, onPick }: { message: Message; onPick: (q: string) => void }) {
-  if (message.role === 'user') {
-    return (
-      <div className="flex justify-end">
-        <div className="max-w-[85%] rounded-2xl rounded-br-md bg-coffee-brown px-4 py-2 text-sm text-white">
-          {message.text}
-        </div>
-      </div>
-    );
-  }
-
-  if ('pending' in message) {
-    return (
-      <Card>
-        <div className="flex items-center gap-2 text-sm text-neutral-text-light">
-          <span className="h-2 w-2 animate-pulse rounded-full bg-coffee-brown" />
-          Looking that up…
-        </div>
-      </Card>
-    );
-  }
-
-  if ('error' in message) {
-    return (
-      <Card tone="error">
-        <p className="text-sm text-error">{message.error}</p>
-      </Card>
-    );
-  }
-
-  const r = message.response;
-
-  if (r.kind === 'report' && r.report_id && r.data) {
-    return (
-      <Card>
-        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-          <h2 className="text-base font-semibold text-neutral-text-dark">
-            {r.title}
-            {r.dish ? ` · ${r.dish}` : ''}
-          </h2>
-          {r.period_label && (
-            <span className="shrink-0 rounded-full bg-cream px-2 py-0.5 text-xs text-neutral-text-body">{r.period_label}</span>
-          )}
-        </div>
-        {r.caption && <p className="mb-4 text-sm leading-relaxed text-neutral-text-body">{r.caption}</p>}
-        <ReportView reportId={r.report_id} data={r.data} />
-      </Card>
-    );
-  }
-
-  return (
-    <Card tone={r.kind === 'unsupported' ? 'muted' : undefined}>
-      <p className="text-sm text-neutral-text-body">{r.message}</p>
-      {r.candidates.length > 0 && (
-        <div className="mt-3 flex flex-wrap gap-2">
-          {r.candidates.map((c) => (
-            <button
-              key={c}
-              type="button"
-              onClick={() => onPick(c)}
-              className="rounded-full border border-coffee-brown px-3 py-1.5 text-sm text-coffee-brown active:bg-cream"
-            >
-              {c}
-            </button>
+      {showRecent && (
+        <Sheet title="Recent" onClose={() => setShowRecent(false)}>
+          {(close) => recent.map((p) => (
+            <Row
+              key={p.title}
+              name={p.title}
+              sub={p.response.controls?.period}
+              onOpen={() => close(() => p.title !== page?.title && !pending && show(p, window.scrollY))}
+            />
           ))}
-        </div>
+        </Sheet>
       )}
-    </Card>
-  );
-}
-
-function Card({ children, tone }: { children: React.ReactNode; tone?: 'error' | 'muted' }) {
-  return (
-    <div
-      className={cn(
-        'rounded-2xl rounded-bl-md border border-neutral-border bg-white p-4 shadow-sm dark:bg-off-white',
-        tone === 'error' && 'border-error/40',
-        tone === 'muted' && 'bg-neutral-background',
-      )}
-    >
-      {children}
     </div>
   );
-}
-
-function describeError(err: unknown): string {
-  const status = (err as { response?: { status?: number; data?: { detail?: string } } })?.response;
-  if (status?.status === 503) return 'Ask isn’t set up on this server yet.';
-  if (status?.status === 403) return 'Only the owner login can use Ask.';
-  if (status?.data?.detail) return String(status.data.detail);
-  return 'Something went wrong. Please try again.';
 }

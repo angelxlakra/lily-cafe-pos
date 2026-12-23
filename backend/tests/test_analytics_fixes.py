@@ -6,7 +6,6 @@ import pytest
 
 from app.ask.captions import caption_for
 from app.crud.crud_analytics import get_parcel_vs_dinein_tool, get_time_comparison_tool
-from app.mcp.units import normalize_money
 from app.models.models import OrderStatus
 from tests.ask_helpers import ist, make_dish, paid_order
 
@@ -93,15 +92,6 @@ def test_no_sales_is_zero_on_both_sides(db_session):
     assert set(r["parcel"].values()) == {0} and set(r["dine_in"].values()) == {0}
 
 
-def test_comparison_caption_says_both_sides_stop_at_the_same_point():
-    data = {
-        "current": {"revenue_rupees": 900},
-        "previous": {"revenue_rupees": 600},
-        "change": {"revenue_change_rupees": 300, "revenue_change_percentage": 50, "orders_change": 2},
-    }
-    assert "against ₹600 by the same point before" in caption_for("compare_periods", data, "", None)
-
-
 @pytest.mark.parametrize(
     "report_id, first, second",
     [
@@ -118,13 +108,10 @@ def test_split_captions_say_before_gst(report_id, first, second):
     assert "of sales before GST" in caption_for(report_id, data, "", None)
 
 
-def test_first_sale_against_nothing_is_up_without_a_percentage(db_session, chai):
+def test_first_sale_against_nothing_is_up(db_session, chai):
     paid_order(db_session, ist(2026, 9, 20, 9), [(chai, 1)])
     r = compare(db_session, "today_vs_yesterday", ist(2026, 9, 20, 10))
     assert r["trend"] == "up"
-    caption = caption_for("compare_periods", normalize_money(r, "get_time_comparison"), "", None)
-    assert caption.startswith("Revenue is up ₹30: ₹30 against ₹0")
-    assert "%" not in caption
 
 
 def test_no_sales_on_either_side_is_flat(db_session):

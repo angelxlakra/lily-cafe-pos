@@ -1,43 +1,54 @@
-"""Turn a question into a computed report.
+"""Turn a question into an answer made of blocks.
 
-The model decides; this module checks the decision against the catalogue,
-fills in defaults, resolves the period and the dish, and runs the report.
-Every clarification the owner sees is generated here, from real menu names
-and real period errors — the model's message is only used for the two
-things it alone knows: that a question is ambiguous, or unanswerable.
+The model plans; this module checks the plan, runs each block, and puts the
+sentences together. Every clarification the owner sees is generated in code,
+from real menu names and real period errors. The model's message is only used
+for the two things it alone knows: that a question is ambiguous, or
+unanswerable.
 """
 
-from datetime import date
+from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.ask.captions import caption_for
-from app.ask.entities import match_dish
-from app.ask.periods import NamedSpec, PeriodError, ResolvedPeriod, resolve, today_ist
-from app.ask.reports import REPORTS, Report, ReportContext
-from app.ask.router import Router, RouterDecision, to_period_spec
-from app.models.models import MenuItem
-
-DEFAULT_LIMIT = 10
-MAX_LIMIT = 50
+from app.ask.blocks import AnswerBlock, Clarify, PlanError, as_plan, headline, prepare, run_block
+from app.ask.periods import IST
+from app.ask.router import Router, RouterDecision
+from app.ask.taps import (
+    Change,
+    Controls,
+    Tap,
+    add_other_half,
+    add_taps,
+    apply_change,
+    controls,
+    make_plan,
+    page_title,
+    suggestions,
+)
 
 
 class AskResponse(BaseModel):
-    kind: Literal["report", "clarify", "unsupported"]
-    # report
-    report_id: str | None = None
+    kind: Literal["answer", "report", "clarify", "unsupported"]
+    # answer
     title: str | None = None
-    period_label: str | None = None
-    dish: str | None = None
-    # One sentence written by code from the report's own numbers.
-    caption: str | None = None
-    data: dict[str, Any] | None = None
+    headline: str | None = None
+    controls: Controls | None = None
+    blocks: list[AnswerBlock] | None = None
+    # The plan as run, with real dates. The client sends it with the next question.
+    plan: RouterDecision | None = None
     # clarify / unsupported
     message: str | None = None
     candidates: list[str] = []
-    # Echoed back so the client can send it with the next question.
+    suggestions: list[Tap] = []
+    # report: for pages opened before answers became blocks. Remove once none can be left.
+    report_id: str | None = None
+    period_label: str | None = None
+    dish: str | None = None
+    caption: str | None = None
+    data: dict[str, Any] | None = None
     decision: RouterDecision | None = None
 
 
@@ -47,111 +58,85 @@ def ask(
     router: Router,
     previous: RouterDecision | None = None,
     previous_question: str | None = None,
-    today: date | None = None,
+    now: datetime | None = None,
+    blocks: bool = False,
 ) -> AskResponse:
-    today = today or today_ist()
-    decision = router.decide(question, previous, today, previous_question)
+    """``blocks`` is False for a page opened before answers became blocks."""
+    now = now or datetime.now(IST)
+    plan = router.decide(question, previous, now.astimezone(IST).date(), previous_question)
 
-    if decision.action == "unsupported":
-        return AskResponse(
-            kind="unsupported",
-            message=decision.message or "I can't answer that from the reports I have.",
-            decision=decision,
-        )
-    if decision.action == "clarify":
-        return AskResponse(
-            kind="clarify",
-            message=decision.message or "Could you say a bit more about what you'd like to see?",
-            decision=decision,
-        )
+    if plan.action == "answer":
+        return _answer(db, plan, now, title=question, blocks=blocks)
+    if plan.action == "clarify":
+        return _reply("clarify", plan.message or "Could you say a bit more about what you'd like to see?", plan)
+    message = plan.message or "I can't answer that from the records I have."
+    return _reply("unsupported", message, plan, suggestions=suggestions(db, plan.closest, now))
 
-    report = REPORTS.get(decision.report or "")
-    if report is None:
-        return AskResponse(
-            kind="unsupported",
-            message="I can't answer that from the reports I have.",
-            decision=decision,
-        )
 
+def show(db: Session, plan: RouterDecision, change: Change | None = None, now: datetime | None = None) -> AskResponse:
+    """A plan the page already has, from a tap or with one thing changed. The model isn't asked."""
+    now = now or datetime.now(IST)
     try:
-        period = _resolve_period(report, decision, today)
-    except PeriodError as error:
-        return AskResponse(kind="clarify", message=str(error), decision=decision)
+        plan = apply_change(plan, change, now) if change else plan
+    except PlanError:
+        return _refusal(db, now)
+    except Clarify as unclear:
+        return _reply("clarify", unclear.message, None, unclear.candidates)
+    return _answer(db, plan, now)
 
-    dish = None
-    if report.needs_dish:
-        outcome = _resolve_dish(db, decision.dish)
-        if isinstance(outcome, AskResponse):
-            outcome.decision = decision
-            return outcome
-        dish = outcome
 
-    if report.needs_comparison and decision.comparison is None:
-        return AskResponse(
-            kind="clarify",
-            message=(
-                "I can compare today with yesterday, this week with last week, "
-                "or this month with last month. Which one?"
-            ),
-            decision=decision,
-        )
+def _answer(
+    db: Session, plan: RouterDecision, now: datetime, title: str | None = None, blocks: bool = True
+) -> AskResponse:
+    try:
+        ready = prepare(db, plan.blocks, now)
+    except PlanError:
+        return _refusal(db, now)
+    except Clarify as unclear:
+        return _reply("clarify", unclear.message, plan, unclear.candidates)
 
-    limit = max(1, min(decision.limit or DEFAULT_LIMIT, MAX_LIMIT))
-    data = report.run(db, ReportContext(period, dish, decision.comparison, limit))
+    if not blocks:
+        if [block.type for block in ready] != ["report"]:
+            return _reply("clarify", "Please refresh the page to see this answer.", None)
+        return _single_report(run_block(db, ready[0], now), make_plan(as_plan(ready[0])))
 
-    period_label = period.label if period else None
+    ready = add_other_half(db, ready)
+    answers = [run_block(db, block, now) for block in ready]
+    for block, answer in zip(ready, answers, strict=True):
+        add_taps(block, answer, now)
+    return AskResponse(
+        kind="answer",
+        title=title or page_title(ready),
+        headline=headline(answers),
+        controls=controls(ready, now),
+        blocks=answers,
+        plan=make_plan(*map(as_plan, ready)),
+    )
+
+
+def _refusal(db: Session, now: datetime) -> AskResponse:
+    message = "I couldn't work that out. Try asking it another way."
+    return _reply("unsupported", message, None, suggestions=suggestions(db, [], now))
+
+
+def _reply(
+    kind, message: str, plan: RouterDecision | None, candidates: list[str] | None = None, suggestions=()
+) -> AskResponse:
+    return AskResponse(
+        kind=kind, message=message, plan=plan, decision=plan, candidates=candidates or [], suggestions=list(suggestions)
+    )
+
+
+def _single_report(card: AnswerBlock, plan: RouterDecision) -> AskResponse:
+    if card.error:
+        raise RuntimeError("The report could not be run")
     return AskResponse(
         kind="report",
-        report_id=report.id,
-        title=report.title,
-        period_label=period_label,
-        dish=dish,
-        caption=caption_for(report.id, data, period_label, dish),
-        data=data,
-        decision=_normalized(decision, report, dish),
+        report_id=card.report_id,
+        title=card.title,
+        period_label=card.period_label,
+        dish=card.dish,
+        caption=card.caption,
+        data=card.data,
+        decision=plan,
     )
-
-
-def _resolve_period(report: Report, decision: RouterDecision, today: date) -> ResolvedPeriod | None:
-    if report.period == "none":
-        return None
-
-    if decision.period is not None:
-        spec = to_period_spec(decision.period)
-    elif report.default_period is not None:
-        spec = NamedSpec(name=report.default_period)
-    else:  # pragma: no cover — every ranged report declares a default
-        raise PeriodError("Which period would you like?")
-
-    resolved = resolve(spec, today)
-    if report.period == "single_day" and not resolved.is_single_day:
-        raise PeriodError(
-            f"{report.title} is for one day at a time. Which day would you like?"
-        )
-    return resolved
-
-
-def _resolve_dish(db: Session, wanted: str | None) -> str | AskResponse:
-    if not wanted:
-        return AskResponse(kind="clarify", message="Which dish would you like to see?")
-
-    menu = [name for (name,) in db.query(MenuItem.name).all()]
-    match = match_dish(wanted, menu)
-    if match.is_resolved:
-        return match.name
-    if match.is_ambiguous:
-        return AskResponse(
-            kind="clarify",
-            message=f"Which one did you mean by “{wanted}”?",
-            candidates=match.candidates,
-        )
-    return AskResponse(
-        kind="clarify",
-        message=f"I couldn't find a dish called “{wanted}” on the menu.",
-        candidates=match.candidates,
-    )
-
-
-def _normalized(decision: RouterDecision, report: Report, dish: str | None) -> RouterDecision:
-    """The decision as carried into the next turn: resolved dish, real report."""
-    return decision.model_copy(update={"report": report.id, "dish": dish or decision.dish})

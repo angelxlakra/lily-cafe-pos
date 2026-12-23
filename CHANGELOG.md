@@ -22,6 +22,9 @@ and deployed.
 - One-line captions generated from the report's own numbers
 - Phone-first layout with a pinned composer
 - Owner login required; `scripts/ask_eval.py` checks routing quality
+- Ask is now one page instead of a chat. Tap a bar, dish or row to open it, change
+  the days or the dish in place, compare two dishes, and use Back to return
+- Taps and changes don't use the model; only typed questions do
 - See [ANALYTICS_SETUP.md](ANALYTICS_SETUP.md)
 
 #### 🔌 Read-only MCP server (opt-in)

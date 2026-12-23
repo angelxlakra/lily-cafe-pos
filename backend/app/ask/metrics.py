@@ -13,10 +13,10 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, timedelta
 from enum import StrEnum
-from itertools import groupby
+from itertools import chain, groupby, islice, pairwise, repeat
 from typing import Literal
 
-from sqlalchemy import func
+from sqlalchemy import extract, func
 from sqlalchemy.orm import Session
 
 from app.ask.periods import ResolvedPeriod, today_ist
@@ -86,15 +86,23 @@ def by_day(db: Session, period: ResolvedPeriod, scope: Scope = ALL) -> list[Buck
     start, end = period.start_day or first_order_day(db), period.end_day or today_ist()
     if start is None:
         return []
-
-    day = func.date(to_ist_timestamp(Order.created_at))
-    found = {key: _totals(row) for key, *row in _lines(db, period, scope, day).group_by(day)}
-    if scope.kind == "all":
-        orders = db.query(day, func.sum(Order.total_amount), func.count(Order.id)).filter(*_paid(period)).group_by(day)
-        found = {key: Totals(int(sales), count, found.get(key, Totals()).quantity) for key, sales, count in orders}
-
+    found = _over_time(db, period, scope, func.date(to_ist_timestamp(Order.created_at)))
     days = (start + timedelta(days=n) for n in range((end - start).days + 1))
     return [Bucket(d, found.get(d.isoformat(), Totals())) for d in days]
+
+
+# The hour each part of the day begins, IST.
+_PARTS = {"Before noon": 0, "12 to 3 pm": 12, "3 to 6 pm": 15, "6 to 9 pm": 18, "After 9 pm": 21}
+
+
+def by_part(db: Session, period: ResolvedPeriod, scope: Scope = ALL) -> list[Group]:
+    """The five parts of the day, zeros included."""
+    hours = _over_time(db, period, scope, extract("hour", to_ist_timestamp(Order.created_at)))
+    starts = [*_PARTS.values(), 24]
+    return [
+        Group(name, _add(t for hour, t in hours.items() if start <= int(hour) < end))
+        for name, (start, end) in zip(_PARTS, pairwise(starts), strict=True)
+    ]
 
 
 def bucketed(days: list[Bucket], size: Literal["day", "week", "month"]) -> list[Bucket]:
@@ -106,6 +114,16 @@ def bucketed(days: list[Bucket], size: Literal["day", "week", "month"]) -> list[
     return [Bucket(group[0].start, _add(b.totals for b in group)) for group in groups]
 
 
+def chunked(days: list[Bucket], sizes: list[int]) -> list[Bucket]:
+    """Days added up in chunks of the given lengths, so another stretch lines up with them."""
+    rest, chunks = iter(days), []
+    for size in chain(sizes, repeat(max(sizes))):
+        chunk = list(islice(rest, size))
+        if not chunk:
+            return chunks
+        chunks.append(Bucket(chunk[0].start, _add(b.totals for b in chunk)))
+
+
 def by_dish(db: Session, period: ResolvedPeriod, scope: Scope = ALL) -> list[Group]:
     """Dishes that sold, best sales first."""
     return _by(db, period, scope, MenuItem.name)
@@ -114,6 +132,26 @@ def by_dish(db: Session, period: ResolvedPeriod, scope: Scope = ALL) -> list[Gro
 def by_category(db: Session, period: ResolvedPeriod, scope: Scope = ALL) -> list[Group]:
     """Categories that sold, best sales first."""
     return _by(db, period, scope, Category.name)
+
+
+def on_menu(db: Session, by: Literal["dish", "category"], scope: Scope = ALL) -> set[str]:
+    """Names on the menu now, sold or not."""
+    column = MenuItem.name if by == "dish" else Category.name
+    query = db.query(column).select_from(MenuItem).join(Category, MenuItem.category_id == Category.id)
+    return {name for (name,) in query.filter(MenuItem.is_available.is_(True), *_in_scope(scope))}
+
+
+def open_orders(db: Session, period: ResolvedPeriod) -> int:
+    """Orders taken but not paid yet. No figure counts them."""
+    return (
+        db.query(func.count(Order.id))
+        .filter(Order.status == OrderStatus.ACTIVE, *get_time_filter(period.start_utc, period.end_utc))
+        .scalar()
+    )
+
+
+def category_of(db: Session, dish: str) -> str | None:
+    return db.query(Category.name).join(MenuItem, MenuItem.category_id == Category.id).filter(MenuItem.name == dish).limit(1).scalar()
 
 
 def trading_days(days: list[Bucket]) -> int:
@@ -130,6 +168,14 @@ def first_order_day(db: Session) -> date | None:
 # ----------------------------------------------------------------------
 # Queries
 # ----------------------------------------------------------------------
+
+
+def _over_time(db: Session, period: ResolvedPeriod, scope: Scope, key) -> dict:
+    found = {k: _totals(row) for k, *row in _lines(db, period, scope, key).group_by(key)}
+    if scope.kind != "all":
+        return found
+    orders = db.query(key, func.sum(Order.total_amount), func.count(Order.id)).filter(*_paid(period)).group_by(key)
+    return {k: Totals(int(sales), count, found.get(k, Totals()).quantity) for k, sales, count in orders}
 
 
 def _paid(period: ResolvedPeriod) -> list:

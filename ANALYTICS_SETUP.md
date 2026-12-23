@@ -135,7 +135,7 @@ GET /api/v1/analytics/revenue?start_date=2024-01-01T00:00:00Z&end_date=2024-01-3
 
 ## Ask
 
-On the Analytics page, switch to **Ask Questions**. The owner types a question and gets one of a fixed set of reports back, with the period it covers shown on the card:
+On the Analytics page, switch to **Ask**. The owner types a question, or taps what's on the page, and gets an answer built from a fixed set of reports, charts and lists, with the period it covers shown:
 
 - "how were sales last week" · "which dish performed best since August"
 - "which day was the highest revenue day since May" · "everything about July"
