@@ -361,10 +361,6 @@
     line-height: 1.4;
     font-weight: 600;
   }
-
-  :where(.ops) :is(h1, h2, h3) {
-    font-weight: inherit;
-  }
 }
 
 /* Colours fade only while the theme is switching (ThemeContext adds the
@@ -374,27 +370,6 @@
 .theme-switching * {
   transition: background-color var(--dur-theme) ease, color var(--dur-theme) ease,
     border-color var(--dur-theme) ease !important;
-}
-
-/* The stock and staff pages (.ops) have their own type and lean on these
-   older sizes wherever ops.css doesn't set one. */
-:where(.ops) :is(h1, h2, h3) {
-  margin-block: 0;
-}
-
-:where(.ops) h1 {
-  font-size: clamp(2.25rem, 2vw + 1.5rem, 3rem);
-  line-height: 1.1;
-}
-
-:where(.ops) h2 {
-  font-size: clamp(1.75rem, 1.5vw + 1.1rem, 2.25rem);
-  line-height: 1.2;
-}
-
-:where(.ops) h3 {
-  font-size: clamp(1.375rem, 1vw + 1rem, 1.75rem);
-  line-height: 1.3;
 }
 
 @utility text-muted {

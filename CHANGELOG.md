@@ -102,7 +102,7 @@ and deployed.
   instead of the heading or typewriter font
 - Headings now follow one set of sizes. Dish names and card labels are smaller
   than before, and small labels are 13px instead of 12px
-- Stock and staff pages (`/admin/ops`) keep their own type
+- Stock and staff pages (`/admin/ops`) use the same heading font and sizes
 
 ### Removed
 

@@ -185,7 +185,7 @@ A roasted-coffee palette on cream paper, with one botanical green borrowed from 
 
 **Character:** a handwritten notebook heading over a plain working hand. The contrast is the brand. Playpen Sans supplies the personality so that nothing else has to.
 
-**Stock and staff pages (`/admin/ops`)** have their own plain type in `ops.css`, headings included, and don't use this section.
+**Stock and staff pages (`/admin/ops`)** follow the same heading rules. Titles inside their cards step down to 18px, and `ops.css` sets the sizes of their dense tables and forms.
 
 ### Sizes
 Seven steps, set as Tailwind tokens: 13 (`text-xs`), 14 (`sm`), 16 (`base`), 18 (`lg`), 22 (`xl`), 28 (`2xl`) and 32px (`3xl`). They don't change with screen width. The one larger figure is today's sales on the Ask page.

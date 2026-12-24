@@ -420,7 +420,7 @@ export default function RecipeChatPage() {
       {open && (
         <form className="rc-sheet" aria-label="Recipe input" onSubmit={e => { e.preventDefault(); void send(); }}>
           <div className="rc-sheet-head">
-            <b>{active ? 'Add or fix something' : 'Write the recipe'}</b>
+            <h2>{active ? 'Add or fix something' : 'Write the recipe'}</h2>
             <button type="button" className="chip" aria-label="Close" onClick={() => setOpen(false)}>✕</button>
           </div>
           {active && <span className="muted">Changes go to “{active.subject.name ?? 'the open recipe'}”. Describe another dish to start a new card.</span>}
