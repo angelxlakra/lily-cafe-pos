@@ -60,6 +60,11 @@ def lily_item(client):
 
 # --- branch from the login -------------------------------------------------
 
+def test_the_same_name_at_the_other_cafe_is_no_clash(client, lily_item):
+    r = client.post(f"{INV}/items", headers=OWNER_AT_MK, json={"name": "onion", "unit": "kg"})
+    assert r.status_code == 201, r.text
+
+
 def test_mk_admin_cannot_read_or_touch_lilys_data(client, lily_item):
     assert [i["id"] for i in client.get(f"{INV}/items", headers=LILY).json()["items"]] == [lily_item["id"]]
     assert client.get(f"{INV}/items", headers=MARYS).json()["items"] == []

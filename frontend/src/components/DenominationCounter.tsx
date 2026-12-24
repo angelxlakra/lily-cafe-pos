@@ -92,7 +92,7 @@ export default function DenominationCounter({
                   </span>
                   {coin && <span className="text-xs text-neutral-text-muted">coin</span>}
                 </div>
-                <div className={`text-xs font-mono font-bold ${count > 0 ? 'text-lily-ink' : 'text-neutral-text-muted'}`}>
+                <div className={`text-xs font-bold ${count > 0 ? 'text-lily-ink' : 'text-neutral-text-muted'}`}>
                   ₹{subtotal.toLocaleString('en-IN')}
                 </div>
               </div>
@@ -136,7 +136,7 @@ export default function DenominationCounter({
                   className="
                     touch-target-large count-input-mobile
                     flex-1 max-w-[60px] text-center
-                    input-field font-mono text-sm font-bold
+                    input-field text-sm font-bold
                     focus:ring-2 focus:ring-lily-green focus:border-lily-green
                     disabled:opacity-50 disabled:cursor-not-allowed
                   "

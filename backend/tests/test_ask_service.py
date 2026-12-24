@@ -9,7 +9,7 @@ from datetime import UTC, date, datetime
 import pytest
 
 from app.ask.periods import IST
-from app.ask.reports import REPORTS, Comparison
+from app.ask.reports import REPORTS
 from app.ask.router import RouterDecision
 from app.ask.service import ask
 from app.models.models import (
@@ -21,26 +21,15 @@ from app.models.models import (
     Payment,
     PaymentMethod,
 )
+from tests.ask_plans import FakeRouter, block, plan
 
 TODAY = date(2026, 9, 20)
+NOW = datetime(2026, 9, 20, 15, tzinfo=IST)
 
 
-class FakeRouter:
-    def __init__(self, decision: RouterDecision):
-        self.decision = decision
-        self.calls = []
-
-    def decide(self, question, previous, today, previous_question=None):
-        self.calls.append((question, previous, today, previous_question))
-        return self.decision
-
-
-def decision(**overrides) -> RouterDecision:
-    base = {
-        "action": "report", "report": "sales_summary", "period": None, "dish": None,
-        "comparison": None, "limit": None, "message": None,
-    }
-    return RouterDecision(**{**base, **overrides})
+def decision(action="answer", message=None, **fields) -> RouterDecision:
+    """One report, or a refusal."""
+    return plan(*([block("report", **fields)] if fields else []), action=action, message=message)
 
 
 def _ist(day: date, hour: int) -> datetime:
@@ -95,7 +84,7 @@ def seeded(db_session):
 def test_sales_defaults_to_today_and_labels_it(seeded):
     router = FakeRouter(decision(report="sales_summary"))
 
-    result = ask(seeded, "how are sales", router, today=TODAY)
+    result = ask(seeded, "how are sales", router, now=NOW)
 
     assert result.kind == "report"
     assert result.period_label == "Today, Sun 20 Sep"
@@ -108,7 +97,7 @@ def test_named_period_is_resolved_in_code(seeded):
         report="sales_summary", period={"kind": "named", "name": "last_7_days"},
     ))
 
-    result = ask(seeded, "sales this week", router, today=TODAY)
+    result = ask(seeded, "sales this week", router, now=NOW)
 
     assert result.period_label == "Last 7 days, 14–20 Sep 2026"
     assert result.data["total_revenue_rupees"] == 1800.0
@@ -120,7 +109,7 @@ def test_best_days_picks_the_right_day(seeded):
         report="best_days", period={"kind": "since", "start": "2026-09-01"},
     ))
 
-    result = ask(seeded, "best day since 1 sep", router, today=TODAY)
+    result = ask(seeded, "best day since 1 sep", router, now=NOW)
 
     assert result.data["best_day"] == {"date": "2026-09-19", "revenue_rupees": 900.0, "orders": 1}
     assert result.data["worst_day"]["date"] == "2026-09-18"
@@ -133,7 +122,7 @@ def test_period_summary_composes_the_other_reports(seeded):
         report="period_summary", period={"kind": "month", "year": 2026, "month": 9},
     ))
 
-    result = ask(seeded, "everything about september", router, today=TODAY)
+    result = ask(seeded, "everything about september", router, now=NOW)
 
     assert result.period_label == "September so far, 1–20 Sep 2026"
     assert set(result.data) == {"sales", "orders", "top_items", "categories", "payments", "peak_hours", "best_days"}
@@ -146,11 +135,9 @@ def test_every_report_in_the_catalogue_runs(seeded):
         extra = {}
         if report.needs_dish:
             extra["dish"] = "masala chai"
-        if report.needs_comparison:
-            extra["comparison"] = Comparison.THIS_WEEK_VS_LAST_WEEK
         router = FakeRouter(decision(report=report_id, **extra))
 
-        result = ask(seeded, report_id, router, today=TODAY)
+        result = ask(seeded, report_id, router, now=NOW)
 
         assert result.kind == "report", f"{report_id}: {result.message}"
         assert result.data is not None
@@ -164,18 +151,18 @@ def test_every_report_in_the_catalogue_runs(seeded):
 def test_dish_is_matched_to_the_exact_menu_name(seeded):
     router = FakeRouter(decision(report="dish_details", dish="filter coffee"))
 
-    result = ask(seeded, "how did filter coffee do", router, today=TODAY)
+    result = ask(seeded, "how did filter coffee do", router, now=NOW)
 
     assert result.kind == "report"
     assert result.dish == "Filter Coffee"
     assert result.data["item_name"] == "Filter Coffee"
-    assert result.decision.dish == "Filter Coffee"
+    assert result.decision.blocks[0].dish == "Filter Coffee"
 
 
 def test_ambiguous_dish_asks_instead_of_guessing(seeded):
     router = FakeRouter(decision(report="dish_details", dish="chai"))
 
-    result = ask(seeded, "how did chai do", router, today=TODAY)
+    result = ask(seeded, "how did chai do", router, now=NOW)
 
     assert result.kind == "clarify"
     assert "chai" in result.message
@@ -185,7 +172,7 @@ def test_ambiguous_dish_asks_instead_of_guessing(seeded):
 def test_unknown_dish_is_reported_not_invented(seeded):
     router = FakeRouter(decision(report="dish_details", dish="biryani"))
 
-    result = ask(seeded, "how did biryani do", router, today=TODAY)
+    result = ask(seeded, "how did biryani do", router, now=NOW)
 
     assert result.kind == "clarify"
     assert "biryani" in result.message
@@ -194,7 +181,7 @@ def test_unknown_dish_is_reported_not_invented(seeded):
 
 def test_dish_report_without_a_dish_asks(seeded):
     router = FakeRouter(decision(report="dish_details", dish=None))
-    assert ask(seeded, "dish", router, today=TODAY).kind == "clarify"
+    assert ask(seeded, "dish", router, now=NOW).kind == "clarify"
 
 
 # ============================================================================
@@ -207,7 +194,7 @@ def test_future_month_becomes_a_clarification(seeded):
         report="sales_summary", period={"kind": "month", "year": 2026, "month": 12},
     ))
 
-    result = ask(seeded, "december sales", router, today=TODAY)
+    result = ask(seeded, "december sales", router, now=NOW)
 
     assert result.kind == "clarify"
     assert "December 2026" in result.message
@@ -218,31 +205,24 @@ def test_cash_counter_refuses_a_range(seeded):
         report="cash_counter", period={"kind": "named", "name": "last_week"},
     ))
 
-    result = ask(seeded, "cash counter last week", router, today=TODAY)
+    result = ask(seeded, "cash counter last week", router, now=NOW)
 
     assert result.kind == "clarify"
     assert "one day at a time" in result.message
 
 
-def test_compare_without_a_comparison_asks(seeded):
-    router = FakeRouter(decision(report="compare_periods", comparison=None))
-    result = ask(seeded, "compare", router, today=TODAY)
-    assert result.kind == "clarify"
-    assert "this week with last week" in result.message
-
-
 def test_limit_is_clamped(seeded):
     router = FakeRouter(decision(report="top_items", limit=500))
-    result = ask(seeded, "top 500", router, today=TODAY)
+    result = ask(seeded, "top 500", router, now=NOW)
     assert result.kind == "report"
 
 
 def test_unsupported_and_clarify_pass_the_models_message_through(seeded):
-    unsupported = FakeRouter(decision(action="unsupported", report=None, message="No weather data."))
-    assert ask(seeded, "rainy days", unsupported, today=TODAY).message == "No weather data."
+    unsupported = FakeRouter(decision(action="unsupported", message="No weather data."))
+    assert ask(seeded, "rainy days", unsupported, now=NOW).message == "No weather data."
 
-    clarify = FakeRouter(decision(action="clarify", report=None, message="Sales or orders?"))
-    assert ask(seeded, "numbers", clarify, today=TODAY).message == "Sales or orders?"
+    clarify = FakeRouter(decision(action="clarify", message="Sales or orders?"))
+    assert ask(seeded, "numbers", clarify, now=NOW).message == "Sales or orders?"
 
 
 # ============================================================================
@@ -257,7 +237,7 @@ def test_previous_decision_and_question_reach_the_model(seeded):
     ))
 
     ask(seeded, "and last month?", router, previous=previous,
-        previous_question="how did masala chai do", today=TODAY)
+        previous_question="how did masala chai do", now=NOW)
 
     question, prev, today, prev_q = router.calls[0]
     assert prev == previous
@@ -284,7 +264,7 @@ def test_endpoint_is_owner_only_and_returns_a_report(client, test_db, auth_heade
         body = as_owner.json()
         assert body["kind"] == "report"
         assert body["report_id"] == "inventory_status"
-        assert body["decision"]["report"] == "inventory_status"
+        assert body["decision"]["blocks"][0]["report"] == "inventory_status"
     finally:
         app.dependency_overrides.pop(get_router, None)
 
@@ -295,6 +275,43 @@ def test_endpoint_reports_missing_configuration(client, owner_headers, monkeypat
     monkeypatch.setattr(settings, "OPENAI_API_KEY", "")
     response = client.post("/api/v1/ask", json={"question": "sales"}, headers=owner_headers)
     assert response.status_code == 503
+
+
+def _openai_error(cls, status_code, code):
+    import httpx
+
+    response = httpx.Response(status_code, request=httpx.Request("POST", "https://api.openai.com"))
+    return cls("refused", response=response, body={"code": code})
+
+
+def test_a_failed_model_call_says_what_is_wrong(client, owner_headers):
+    """An expired key once reached the owner as "Couldn't reach the server. Check the Wi-Fi"."""
+    import openai
+
+    from app.api.v1.endpoints.ask import get_router
+    from app.ask.llm import NoDecision
+    from app.main import app
+
+    class Broken:
+        def __init__(self, error):
+            self.error = error
+
+        def decide(self, *args):
+            raise self.error
+
+    try:
+        for error, says in [
+            (_openai_error(openai.AuthenticationError, 401, "expired_secret_key"), "AI key"),
+            (_openai_error(openai.RateLimitError, 429, "insufficient_quota"), "AI key"),
+            (_openai_error(openai.RateLimitError, 429, "rate_limit_exceeded"), "Try again"),
+            (NoDecision("The model returned no decision"), "Try again"),
+        ]:
+            app.dependency_overrides[get_router] = lambda: Broken(error)
+            response = client.post("/api/v1/ask", json={"question": "sales"}, headers=owner_headers)
+            assert response.status_code == 502
+            assert says in response.json()["detail"]
+    finally:
+        app.dependency_overrides.pop(get_router, None)
 
 
 # ============================================================================
@@ -329,7 +346,7 @@ def test_period_kinds_still_parse_without_a_discriminator():
         {"kind": "range", "start": "2026-09-01", "end": "2026-09-10"},
         {"kind": "day", "date": "2026-09-18"},
     ):
-        parsed = decision(period=raw).period
+        parsed = decision(period=raw).blocks[0].period
         assert parsed.kind == raw["kind"]
 
 
@@ -345,9 +362,7 @@ def test_every_report_gets_a_caption_on_real_data(seeded):
         extra = {}
         if report.needs_dish:
             extra["dish"] = "filter coffee"
-        if report.needs_comparison:
-            extra["comparison"] = Comparison.THIS_WEEK_VS_LAST_WEEK
-        result = ask(seeded, report_id, FakeRouter(decision(report=report_id, **extra)), today=TODAY)
+        result = ask(seeded, report_id, FakeRouter(decision(report=report_id, **extra)), now=NOW)
 
         assert result.kind == "report", report_id
         assert result.caption, f"{report_id} has no caption"
@@ -358,7 +373,7 @@ def test_every_report_gets_a_caption_on_real_data(seeded):
 def test_caption_quotes_the_cards_numbers(seeded):
     result = ask(seeded, "sales", FakeRouter(decision(
         report="sales_summary", period={"kind": "named", "name": "last_7_days"},
-    )), today=TODAY)
+    )), now=NOW)
 
     assert result.caption == "₹1,800 from 3 paid orders in the last 7 days — ₹600 per order, mostly UPI."
 
@@ -366,7 +381,7 @@ def test_caption_quotes_the_cards_numbers(seeded):
 def test_best_day_caption_names_the_days(seeded):
     result = ask(seeded, "best day", FakeRouter(decision(
         report="best_days", period={"kind": "since", "start": "2026-09-01"},
-    )), today=TODAY)
+    )), now=NOW)
 
     assert result.caption == (
         "Best day so far in September was Sat 19 Sep at ₹900; the quietest was Fri 18 Sep at ₹300. "
@@ -419,4 +434,73 @@ def test_period_phrases_read_naturally():
     assert during("August 2026") == " in August 2026"
     assert during("1 Aug – 20 Sep 2026") == " between 1 Aug and 20 Sep 2026"
     assert during("Fri 18 Sep 2026") == " on Fri 18 Sep 2026"
+    assert during("14–20 Dec 2026") == " between 14 and 20 Dec 2026"
+    assert during("1–22 Nov 2026, up to 3 pm") == " between 1 and 22 Nov 2026"
     assert during("All time") == ""
+
+
+# ============================================================================
+# Pages that were open before answers became blocks
+# ============================================================================
+
+REFRESH = "Please refresh the page to see this answer."
+
+
+def test_an_open_old_page_still_gets_a_single_report(seeded):
+    result = ask(seeded, "sales", FakeRouter(decision(report="sales_summary")), now=NOW)
+    assert (result.kind, result.report_id, result.title) == ("report", "sales_summary", REPORTS["sales_summary"].title)
+    assert result.decision.blocks[0].period.date == "2026-09-20"
+    assert result.blocks is None
+
+
+@pytest.mark.parametrize(
+    "blocks",
+    [
+        [block("trend", measure="sales")],
+        [block("report", report="gst"), block("report", report="cancellations")],
+    ],
+)
+def test_an_open_old_page_is_asked_to_refresh_for_the_rest(seeded, blocks):
+    result = ask(seeded, "q", FakeRouter(plan(*blocks)), now=NOW)
+    assert (result.kind, result.message) == ("clarify", REFRESH)
+
+
+def test_a_plan_that_makes_no_sense_is_refused_politely(seeded):
+    result = ask(seeded, "q", FakeRouter(plan()), now=NOW, blocks=True)
+    assert result.kind == "unsupported"
+    assert result.message == "I couldn't work that out. Try asking it another way."
+
+
+@pytest.fixture
+def post(client, owner_headers):
+    from app.api.v1.endpoints.ask import get_router
+    from app.main import app
+
+    fake = FakeRouter(decision(report="inventory_status"))
+    app.dependency_overrides[get_router] = lambda: fake
+
+    def send(headers=owner_headers, **body):
+        return client.post("/api/v1/ask", json={"question": "stock", **body}, headers=headers), fake
+
+    yield send
+    app.dependency_overrides.pop(get_router, None)
+
+
+def test_an_old_previous_is_accepted_and_ignored(post):
+    old = {"action": "report", "report": "gst", "period": None, "dish": None, "comparison": None, "limit": None,
+           "message": None}
+    response, fake = post(previous=old, previous_question="gst", blocks=True)
+    assert response.status_code == 200, response.text
+    assert fake.calls[0][1] is None
+
+
+def test_a_new_previous_reaches_the_model_and_blocks_come_back(post):
+    first, _ = post(blocks=True)
+    body = first.json()
+    assert (body["kind"], body["headline"], len(body["blocks"])) == ("answer", None, 1)
+    _, fake = post(previous=body["plan"], blocks=True)
+    assert fake.calls[1][1].blocks[0].report == "inventory_status"
+
+
+def test_blocks_are_for_the_owner_only(post, auth_headers):
+    assert post(headers=auth_headers, blocks=True)[0].status_code == 403

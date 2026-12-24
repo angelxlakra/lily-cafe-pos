@@ -136,3 +136,110 @@ def test_setup_order_and_pack_price_are_owner_only(client, auth_headers, items):
         ("post", f"{URL}/{items['oil'].id}/pack-price", {"price": "10", "pack_quantity": "1", "pack_unit": "bottle"}),
     ):
         assert getattr(client, method)(path, headers=auth_headers, json=body).status_code == 403, path
+
+
+def test_retired_item_is_listed_and_restored_with_its_history(client, owner_headers, items, test_db):
+    syrup = items["syrup"]
+    test_db.add(InventoryTransaction(item_id=syrup.id, transaction_type="PURCHASE", quantity=Decimal("2"),
+                                     previous_quantity=Decimal("0"), new_quantity=Decimal("2"), recorded_by="owner"))
+    test_db.commit()
+    assert client.patch(URL, headers=owner_headers, json={"items": [
+        {"id": syrup.id, "is_active": False}, {"id": items["dupe"].id, "is_active": False},
+    ]}).status_code == 200
+
+    # The default list hides it; is_active=false lists every item, retired ones flagged.
+    assert syrup.id not in [i["id"] for i in client.get(URL, headers=owner_headers).json()["items"]]
+    listed = {i["id"]: i["is_active"] for i in client.get(URL, headers=owner_headers, params={"is_active": False}).json()["items"]}
+    assert listed[syrup.id] is False
+
+    response = client.patch(f"{URL}/{syrup.id}", headers=owner_headers, json={"is_active": True})
+    assert response.status_code == 200, response.json()
+    assert response.json()["is_active"] is True
+    assert test_db.query(InventoryTransaction).filter_by(item_id=syrup.id).count() == 1
+
+    # "CHOC SYRUP" can't come back while "Choc syrup" is active again.
+    clash = client.patch(f"{URL}/{items['dupe'].id}", headers=owner_headers, json={"is_active": True})
+    assert clash.status_code == 409
+
+
+# One name rule everywhere: any capitals or category, unless both items carry different brands.
+
+def _add(client, headers, name, **fields):
+    return client.post(URL, headers=headers, json={"name": name, "unit": "kg", **fields})
+
+
+def test_adding_a_name_already_in_the_list_is_refused(client, owner_headers, items):
+    for name, category in [("CHILLI OIL", None), (" chilli oil ", items["sauces"].id)]:
+        response = _add(client, owner_headers, name, category_id=category)
+        assert response.status_code == 409, name
+        assert "Chilli oil is already in the list, under Sauces" in response.json()["detail"]
+
+
+def test_adding_a_retired_name_says_to_restore_it(client, owner_headers, items):
+    client.patch(f"{URL}/{items['oil'].id}", headers=owner_headers, json={"is_active": False})
+    response = _add(client, owner_headers, "chilli OIL", category_id=items["sauces"].id)
+    assert response.status_code == 409
+    assert "Chilli oil is retired" in response.json()["detail"]
+
+
+def test_two_brands_of_one_thing_are_two_items(client, owner_headers):
+    first = _add(client, owner_headers, " Butter ", brand="Amul")
+    assert (first.status_code, first.json()["name"], first.json()["brand"]) == (201, "Butter", "Amul")
+    assert _add(client, owner_headers, "butter", brand="amul").status_code == 409
+    assert _add(client, owner_headers, "Butter").status_code == 409  # could be either
+    second = _add(client, owner_headers, "Butter", brand="Nandini")
+    assert second.status_code == 201, second.json()
+    # Retired and restored beside the other brand.
+    one = f"{URL}/{second.json()['id']}"
+    assert client.patch(one, headers=owner_headers, json={"is_active": False}).status_code == 200
+    assert client.patch(one, headers=owner_headers, json={"is_active": True}).status_code == 200
+
+
+def test_renaming_onto_another_item_is_refused_and_saves_nothing(client, owner_headers, items, test_db):
+    single = client.patch(f"{URL}/{items['oil'].id}", headers=owner_headers, json={"name": "choc syrup"})
+    assert single.status_code == 409
+    grid = client.patch(URL, headers=owner_headers, json={"items": [
+        {"id": items["syrup"].id, "min_threshold": 7}, {"id": items["oil"].id, "name": "choc syrup"},
+    ]})
+    assert grid.status_code == 409
+    assert "choc syrup" in grid.json()["detail"]
+    test_db.expire_all()
+    assert test_db.get(InventoryItem, items["oil"].id).name == "Chilli oil"
+    assert test_db.get(InventoryItem, items["syrup"].id).min_threshold == 0
+
+
+def test_grid_checks_names_as_they_end_up(client, owner_headers, items):
+    """Retire one and give its name to another, or swap two names, in one Save."""
+    syrup, dupe, oil = (items[key].id for key in ("syrup", "dupe", "oil"))
+    assert client.patch(URL, headers=owner_headers, json={"items": [
+        {"id": oil, "name": "Choc syrup"}, {"id": syrup, "is_active": False}, {"id": dupe, "name": "Chilli oil"},
+    ]}).status_code == 200
+    assert client.patch(URL, headers=owner_headers, json={"items": [
+        {"id": oil, "name": "Same"}, {"id": dupe, "name": "SAME"},
+    ]}).status_code == 409
+
+
+def test_a_repeat_from_before_the_rule_can_still_be_edited(client, owner_headers, items):
+    syrup, dupe = items["syrup"].id, items["dupe"].id
+    assert client.patch(URL, headers=owner_headers, json={"items": [
+        {"id": dupe, "name": "Choc Syrup", "min_threshold": 1},  # only the capitals
+    ]}).status_code == 200
+    assert client.patch(f"{URL}/{syrup}", headers=owner_headers, json={"brand": "Hershey's"}).status_code == 200
+
+
+def test_other_fields_save_while_stock_is_below_zero(client, owner_headers, items, test_db):
+    items["oil"].current_quantity = Decimal("-4")
+    test_db.commit()
+    response = client.patch(URL, headers=owner_headers, json={"items": [{"id": items["oil"].id, "min_threshold": 2}]})
+    assert response.json() == {"updated": 1, "adjusted": 0}
+
+
+def test_a_zero_price_is_no_price_not_a_crash(client, owner_headers):
+    response = _add(client, owner_headers, "Water", cost_per_unit=0)
+    assert (response.status_code, response.json()["typed_price"]) == (201, None)
+
+
+def test_accented_capitals_count_as_the_same_name(client, owner_headers):
+    assert _add(client, owner_headers, "JALAPEÑO").status_code == 201
+    assert _add(client, owner_headers, "JALAPEÑO").status_code == 409
+    assert _add(client, owner_headers, "jalapeño").status_code == 409

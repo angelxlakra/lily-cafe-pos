@@ -264,8 +264,9 @@ def register_tools(mcp: MCPServer) -> None:
     def get_parcel_vs_dinein(
         start_date: str | None = None, end_date: str | None = None
     ) -> dict:
-        """Takeaway (parcel) versus dine-in: order count, revenue, average order
-        value and the share of the total for each.
+        """Takeaway (parcel) versus dine-in: order count, revenue before GST,
+        average order value and the share of the total for each. An order with
+        both kinds of item counts on both sides.
         """
         return _run(
             "get_parcel_vs_dinein",
@@ -299,8 +300,11 @@ def register_tools(mcp: MCPServer) -> None:
         ] = "today_vs_yesterday",
     ) -> dict:
         """Compare one period against the one before it — revenue, order count and
-        average order value, with the change and percentage change for each. Use
-        for trend, growth and 'how are we doing versus' questions.
+        average order value, with the change and percentage change for each. Both
+        sides stop at the same point, so the previous figure is usually not a
+        full day, week or month (a shorter last month stops at its own end). A
+        previous figure of 0 has no meaningful percentage. Use for trend, growth and 'how are we doing versus'
+        questions.
         """
         return _run(
             "get_time_comparison",

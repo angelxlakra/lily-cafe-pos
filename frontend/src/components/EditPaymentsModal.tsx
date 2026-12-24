@@ -112,7 +112,7 @@ export default function EditPaymentsModal({
         <div className="flex flex-col gap-6">
           {/* Header */}
           <div>
-            <h2 className="text-2xl font-heading font-bold text-coffee-dark mb-2">
+            <h2 className="text-coffee-dark mb-2">
               Edit Payment Methods
             </h2>
             <p className="text-neutral-text-light text-sm">
@@ -124,7 +124,7 @@ export default function EditPaymentsModal({
           <div className="bg-neutral-background rounded-xl p-4">
             <div className="flex justify-between items-center mb-2">
               <span className="text-neutral-text-light">Order Total</span>
-              <span className="text-2xl font-bold font-heading text-coffee-dark">
+              <span className="text-2xl font-bold text-coffee-dark">
                 {formatCurrency(totalAmount)}
               </span>
             </div>
@@ -283,7 +283,7 @@ export default function EditPaymentsModal({
 
           {/* Action Buttons */}
           <div className="flex flex-col gap-3">
-            <div className="flex gap-3 items-center">
+            <div className="flex flex-wrap gap-3 items-center">
               {onCancelOrder && order.status !== 'canceled' && (
                 <button
                   onClick={() => {
@@ -301,29 +301,30 @@ export default function EditPaymentsModal({
                   Cancel Order
                 </button>
               )}
-              <div className="flex-1"></div>
-              <button
-                onClick={onClose}
-                disabled={isSaving}
-                className="py-3.5 px-6 text-neutral-text-dark font-semibold text-base
-                         bg-white border-2 border-neutral-border rounded-xl
-                         hover:bg-neutral-background hover:border-coffee-brown/30
-                         shadow-sm hover:shadow-md
-                         transition-all disabled:opacity-50"
-              >
-                Close
-              </button>
-              <button
-                onClick={handleSave}
-                disabled={!isValid || isSaving}
-                className="py-3.5 px-6 text-white font-semibold text-base
-                         bg-coffee-brown rounded-xl hover:bg-coffee-dark
-                         shadow-md hover:shadow-lg
-                         transition-all disabled:opacity-50
-                         disabled:cursor-not-allowed"
-              >
-                {isSaving ? "Saving..." : "Save Changes"}
-              </button>
+              <div className="flex gap-3 ml-auto">
+                <button
+                  onClick={onClose}
+                  disabled={isSaving}
+                  className="py-3.5 px-6 text-neutral-text-dark font-semibold text-base
+                           bg-white border-2 border-neutral-border rounded-xl
+                           hover:bg-neutral-background hover:border-coffee-brown/30
+                           shadow-sm hover:shadow-md
+                           transition-all disabled:opacity-50"
+                >
+                  Close
+                </button>
+                <button
+                  onClick={handleSave}
+                  disabled={!isValid || isSaving}
+                  className="py-3.5 px-6 text-white font-semibold text-base
+                           bg-coffee-brown rounded-xl hover:bg-coffee-dark
+                           shadow-md hover:shadow-lg
+                           transition-all disabled:opacity-50
+                           disabled:cursor-not-allowed"
+                >
+                  {isSaving ? "Saving..." : "Save Changes"}
+                </button>
+              </div>
             </div>
           </div>
         </div>

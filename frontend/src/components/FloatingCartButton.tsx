@@ -52,7 +52,7 @@ export default function FloatingCartButton({
 
       <div className="flex items-center gap-2 text-sm font-semibold">
         <ShoppingCartSimple size={22} weight="duotone" />
-        <span className="font-heading">View Cart</span>
+        <span>View Cart</span>
       </div>
       <div className="text-base font-bold mt-1">
         {formatCurrency(totalAmount)}

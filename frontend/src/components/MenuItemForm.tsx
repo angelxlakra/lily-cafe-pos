@@ -170,7 +170,7 @@ export default function MenuItemForm({ item, onClose }: MenuItemFormProps) {
       >
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-neutral-border">
-          <h2 className="text-xl font-bold text-neutral-text-dark">
+          <h2 className="text-neutral-text-dark">
             {isEditing ? "Edit Menu Item" : "Add New Menu Item"}
           </h2>
           <button

@@ -6,6 +6,7 @@ from decimal import Decimal
 from sqlalchemy.orm import Session
 from sqlalchemy import func, and_, text, extract
 
+from app.core import business_day
 from app.core.config import settings
 from app.models.models import Order, OrderItem, Payment, PaymentMethod, OrderStatus, MenuItem, Category
 from app.models.inventory_models import InventoryItem, InventoryCategory, InventoryTransaction, TransactionType
@@ -429,42 +430,51 @@ def get_category_performance_tool(db: Session, start_date: Optional[str] = None,
     return json.dumps(result)
 
 
-def get_time_comparison_tool(db: Session, period: str = "today_vs_yesterday") -> str:
-    """Tool function to compare metrics across time periods."""
+def get_time_comparison_tool(
+    db: Session, period: str = "today_vs_yesterday", now: Optional[datetime] = None
+) -> str:
+    """Compare a period so far with the one before it, cut to the same point.
 
-    now = datetime.now(timezone.utc)
+    Days, weeks and months are local business days, like every other "today".
+    ``now`` is timezone-aware and defaults to the application clock.
+    """
+
+    now = now or business_day.utcnow().replace(tzinfo=timezone.utc)
+    current_end = now.astimezone(business_day.business_timezone())
+    today = current_end.replace(hour=0, minute=0, second=0, microsecond=0)
 
     # Define time periods
     if period == "today_vs_yesterday":
-        current_start = datetime.combine(now.date(), datetime.min.time()).replace(tzinfo=timezone.utc)
-        current_end = datetime.combine(now.date(), datetime.max.time()).replace(tzinfo=timezone.utc)
-        previous_start = current_start - timedelta(days=1)
-        previous_end = current_end - timedelta(days=1)
-        current_label = str(now.date())
-        previous_label = str((now - timedelta(days=1)).date())
+        current_start = today
+        previous_start = today - timedelta(days=1)
+        current_label = str(current_start.date())
+        previous_label = str(previous_start.date())
     elif period == "this_week_vs_last_week":
         # Week starts on Monday
-        current_start = now - timedelta(days=now.weekday())
-        current_start = datetime.combine(current_start.date(), datetime.min.time()).replace(tzinfo=timezone.utc)
-        current_end = now
+        current_start = today - timedelta(days=today.weekday())
         previous_start = current_start - timedelta(days=7)
-        previous_end = current_end - timedelta(days=7)
         current_label = f"Week of {current_start.date()}"
         previous_label = f"Week of {previous_start.date()}"
     elif period == "this_month_vs_last_month":
-        # Current month to date
-        current_start = datetime(now.year, now.month, 1, tzinfo=timezone.utc)
-        current_end = now
-        # Last month same period
-        if now.month == 1:
-            previous_start = datetime(now.year - 1, 12, 1, tzinfo=timezone.utc)
-        else:
-            previous_start = datetime(now.year, now.month - 1, 1, tzinfo=timezone.utc)
-        previous_end = previous_start + (current_end - current_start)
-        current_label = f"This month ({now.strftime('%B %Y')})"
+        current_start = today.replace(day=1)
+        previous_start = (current_start - timedelta(days=1)).replace(day=1)
+        current_label = f"This month ({current_start.strftime('%B %Y')})"
         previous_label = f"Last month ({previous_start.strftime('%B %Y')})"
     else:
         return json.dumps({"error": "Invalid period. Use 'today_vs_yesterday', 'this_week_vs_last_week', or 'this_month_vs_last_month'"})
+
+    # The same distance into the previous period, never past its own end: on
+    # 31 March, "last month" is all of February and none of March.
+    previous_end = min(
+        previous_start + (current_end - current_start),
+        current_start - timedelta(microseconds=1),
+    )
+
+    # Stored timestamps are naive UTC.
+    current_start, current_end, previous_start, previous_end = (
+        moment.astimezone(timezone.utc).replace(tzinfo=None)
+        for moment in (current_start, current_end, previous_start, previous_end)
+    )
 
     # Get current period metrics
     current_revenue = db.query(func.sum(Order.total_amount)).filter(
@@ -514,8 +524,8 @@ def get_time_comparison_tool(db: Session, period: str = "today_vs_yesterday") ->
     aov_change = current_aov - previous_aov
     aov_change_pct = (aov_change / previous_aov * 100) if previous_aov > 0 else 0
 
-    # Determine trend
-    if revenue_change_pct > 5:
+    # Determine trend. Any sale after none is up, though it has no percentage.
+    if revenue_change_pct > 5 or (previous_revenue == 0 and current_revenue > 0):
         trend = "up"
     elif revenue_change_pct < -5:
         trend = "down"
@@ -989,40 +999,28 @@ def get_beverage_vs_food_tool(db: Session, start_date: Optional[str] = None, end
 
 
 def get_parcel_vs_dinein_tool(db: Session, start_date: Optional[str] = None, end_date: Optional[str] = None) -> str:
-    """Tool function to compare parcel vs dine-in orders."""
+    """Compare parcel with dine-in, both as item sales before GST.
+
+    An order with parcel and dine-in items counts on both sides, so each side's
+    average is right and the two order percentages can add up to more than 100.
+    """
     start_dt = datetime.fromisoformat(start_date.replace('Z', '+00:00')) if start_date else None
     end_dt = datetime.fromisoformat(end_date.replace('Z', '+00:00')) if end_date else None
-    time_filters = get_time_filter(start_dt, end_dt)
+    paid = and_(Order.status == OrderStatus.PAID, *get_time_filter(start_dt, end_dt))
 
-    # Parcel orders (orders with at least one parcel item)
-    parcel_orders = db.query(func.count(func.distinct(Order.id))).join(OrderItem).filter(
-        and_(
-            OrderItem.is_parcel == True,
-            Order.status == OrderStatus.PAID,
-            *time_filters
-        )
-    ).scalar() or 0
+    sides = {
+        is_parcel: (orders, revenue)
+        for is_parcel, orders, revenue in db.query(
+            OrderItem.is_parcel,
+            func.count(func.distinct(Order.id)),
+            func.sum(OrderItem.subtotal),
+        ).join(Order).filter(paid).group_by(OrderItem.is_parcel)
+    }
+    parcel_orders, parcel_revenue = sides.get(True, (0, 0))
+    dinein_orders, dinein_revenue = sides.get(False, (0, 0))
 
-    parcel_revenue = db.query(func.sum(OrderItem.subtotal)).join(Order).filter(
-        and_(
-            OrderItem.is_parcel == True,
-            Order.status == OrderStatus.PAID,
-            *time_filters
-        )
-    ).scalar() or 0
-
-    # Total orders
-    total_orders = db.query(func.count(Order.id)).filter(
-        and_(Order.status == OrderStatus.PAID, *time_filters)
-    ).scalar() or 1
-
-    total_revenue = db.query(func.sum(Order.total_amount)).filter(
-        and_(Order.status == OrderStatus.PAID, *time_filters)
-    ).scalar() or 0
-
-    # Dine-in is total minus parcel
-    dinein_orders = total_orders - parcel_orders
-    dinein_revenue = total_revenue - parcel_revenue
+    total_orders = db.query(func.count(Order.id)).filter(paid).scalar() or 0
+    total_revenue = parcel_revenue + dinein_revenue
 
     parcel_aov = parcel_revenue / parcel_orders if parcel_orders > 0 else 0
     dinein_aov = dinein_revenue / dinein_orders if dinein_orders > 0 else 0

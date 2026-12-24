@@ -41,7 +41,7 @@ export default function DailyRevenueModal({
         {/* Header */}
         <div className="p-6 border-b border-neutral-border flex items-center justify-between bg-off-white">
           <div>
-            <h2 className="text-xl font-heading font-bold text-coffee-dark">
+            <h2 className="text-coffee-dark">
               Revenue Breakdown
             </h2>
             <p className="text-sm text-neutral-text-light mt-1">
@@ -69,7 +69,7 @@ export default function DailyRevenueModal({
             <p className="text-sm font-medium text-coffee-brown mb-1 uppercase tracking-wide">
               Total Revenue
             </p>
-            <p className="text-4xl font-heading font-bold text-coffee-dark">
+            <p className="text-3xl font-bold text-coffee-dark">
               {formatCurrency(data.total)}
             </p>
           </div>

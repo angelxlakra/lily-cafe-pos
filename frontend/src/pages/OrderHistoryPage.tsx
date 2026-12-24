@@ -279,7 +279,7 @@ export default function OrderHistoryPage() {
         <header className="bg-off-white border-b border-neutral-border p-4 md:p-6">
           <div className="flex items-center gap-4 mb-4">
             <div className="flex-1">
-              <h1 className="font-heading heading-section text-neutral-text-dark">
+              <h1 className="text-neutral-text-dark">
                 Order history
               </h1>
               <p className="text-sm text-muted dark:text-neutral-text-light mt-1">
@@ -377,7 +377,7 @@ export default function OrderHistoryPage() {
                   </div>
                   <div>
                     <p className="text-sm font-medium text-neutral-text-light dark:text-neutral-text-light">Total Orders</p>
-                    <p className="text-2xl font-bold font-heading text-neutral-text-dark">
+                    <p className="text-2xl font-bold text-neutral-text-dark">
                       {totalOrders}
                     </p>
                   </div>
@@ -398,7 +398,7 @@ export default function OrderHistoryPage() {
                     <p className="text-sm font-medium text-neutral-text-light dark:text-neutral-text-light group-hover:text-coffee-brown dark:group-hover:text-cream transition-colors">
                       {revenueLabel}
                     </p>
-                    <p className="text-2xl font-bold font-heading text-coffee-brown dark:text-neutral-text-dark">
+                    <p className="text-2xl font-bold text-coffee-brown dark:text-neutral-text-dark">
                       {formatCurrency(periodTotalRevenue)}
                     </p>
                   </div>
@@ -414,7 +414,7 @@ export default function OrderHistoryPage() {
                   </div>
                   <div>
                     <p className="text-sm font-medium text-neutral-text-light dark:text-neutral-text-light">Average Order</p>
-                    <p className="text-2xl font-bold font-heading text-coffee-brown dark:text-neutral-text-dark">
+                    <p className="text-2xl font-bold text-coffee-brown dark:text-neutral-text-dark">
                       {formatCurrency(periodTotalOrders > 0 ? Math.round(periodTotalRevenue / periodTotalOrders) : 0)}
                     </p>
                   </div>
@@ -533,7 +533,7 @@ export default function OrderHistoryPage() {
                     >
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-2">
-                          <p className="font-mono text-sm text-neutral-text-dark">
+                          <p className="text-sm text-neutral-text-dark">
                             {order.order_number}
                           </p>
                           {renderStatusBadge(order.status)}
@@ -623,7 +623,7 @@ export default function OrderHistoryPage() {
                           Order #
                         </p>
                         <div className="flex items-center gap-2">
-                          <p className="font-mono text-sm text-neutral-text-dark">
+                          <p className="text-sm text-neutral-text-dark">
                             {order.order_number}
                           </p>
                           {renderStatusBadge(order.status)}
@@ -782,7 +782,7 @@ export default function OrderHistoryPage() {
             role="dialog"
             aria-modal="true"
           >
-            <h3 className="text-lg font-semibold text-neutral-text-dark mb-4">
+            <h3 className="font-heading text-xl text-neutral-text-dark mb-4">
               Cancel Order?
             </h3>
             <p className="text-neutral-text-light mb-4">
@@ -895,7 +895,7 @@ function OrderDetailsModal({
       >
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-neutral-border">
-          <h2 className="text-lg font-semibold text-neutral-text-dark">
+          <h2 className="text-neutral-text-dark">
             Order Details
           </h2>
           <button
@@ -919,7 +919,7 @@ function OrderDetailsModal({
               <div className="space-y-2">
                 <div className="flex justify-between text-sm">
                   <span className="text-neutral-text-light">Order Number:</span>
-                  <span className="font-mono font-medium text-neutral-text-dark">
+                  <span className="font-medium text-neutral-text-dark">
                     {order.order_number}
                   </span>
                 </div>
@@ -1048,7 +1048,7 @@ function OrderDetailsModal({
                     <span className="font-semibold text-neutral-text-dark">
                       Total:
                     </span>
-                    <span className="font-bold font-heading text-coffee-brown">
+                    <span className="font-bold text-coffee-brown">
                       {formatCurrency(computedTotal)}
                     </span>
                   </div>

@@ -90,6 +90,14 @@ export function groupOrders<T extends OrderItem>(items: T[], vendors: OrderVendo
       || (a.vendor?.name ?? '').localeCompare(b.vendor?.name ?? ''));
 }
 
+/** Vendors set to "Morning run" (vendors.on_morning_run) first, the rest after; each keeps groupOrders' order. */
+export function splitMorningRun<T extends OrderItem>(groups: OrderGroup<T>[]) {
+  return {
+    morning: groups.filter(group => group.vendor?.on_morning_run),
+    others: groups.filter(group => !group.vendor?.on_morning_run),
+  };
+}
+
 /** "Good evening" at the end of the night's count, whatever time it is. */
 export function greeting(hour: number): string {
   if (hour >= 4 && hour < 12) return 'Good morning';

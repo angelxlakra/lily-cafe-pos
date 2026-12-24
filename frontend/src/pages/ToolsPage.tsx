@@ -94,7 +94,7 @@ export default function ToolsPage() {
         <div className="mb-6 flex items-center gap-3 flex-shrink-0">
           <Wrench size={32} weight="duotone" className="text-coffee-brown" />
           <div>
-            <h1 className="font-heading heading-display text-coffee-brown mb-1">Tools</h1>
+            <h1 className="text-coffee-brown mb-1">Tools</h1>
             <p className="text-neutral-text-light">
               Dish frequency — how many times each dish was ordered in a period
             </p>

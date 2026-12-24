@@ -124,7 +124,7 @@ export default function CartDrawer({
         {/* Header */}
         <div className="flex items-center justify-between p-4 border-b border-neutral-border bg-white">
           <div>
-            <h2 id="review-title" className="text-xl font-semibold text-neutral-text-dark">
+            <h2 id="review-title" className="text-neutral-text-dark">
               Review Table {tableNumber}
             </h2>
             <p className="text-sm text-neutral-text-light">
@@ -207,7 +207,7 @@ export default function CartDrawer({
             )}
             <div className="flex justify-between pt-2 border-t border-neutral-border text-lg">
               <span className="font-semibold text-neutral-text-dark">Total</span>
-              <span className="font-bold font-heading text-coffee-brown">{formatCurrency(total)}</span>
+              <span className="font-bold text-coffee-brown">{formatCurrency(total)}</span>
             </div>
           </div>
         </div>
@@ -281,7 +281,7 @@ export default function CartDrawer({
       >
         {/* Header */}
         <div className="flex items-center justify-between p-4 border-b border-neutral-border">
-          <h2 id="cart-drawer-title" className="text-lg font-semibold text-neutral-text-dark">
+          <h2 id="cart-drawer-title" className="text-neutral-text-dark">
             Table {tableNumber} Order
           </h2>
           <button

@@ -1,4 +1,4 @@
-"""Resolve what the owner called a dish to the exact menu item name.
+"""Resolve what the owner called a dish or category to its exact name.
 
 The analytics tools match menu items by exact name, and the model is told to
 repeat the owner's words rather than guess a canonical name. So "chai" has to
@@ -18,7 +18,7 @@ _CLEAR_MARGIN = 0.15
 
 
 @dataclass(frozen=True)
-class DishMatch:
+class NameMatch:
     name: str | None
     candidates: list[str] = field(default_factory=list)
 
@@ -31,29 +31,30 @@ class DishMatch:
         return self.name is None and len(self.candidates) > 1
 
 
-def match_dish(query: str, menu_names: list[str]) -> DishMatch:
+def match_name(query: str, names: list[str]) -> NameMatch:
     wanted = _normalize(query)
     if not wanted:
-        return DishMatch(None, [])
+        return NameMatch(None, [])
 
     scored = sorted(
-        ((_score(wanted, _normalize(name)), name) for name in menu_names),
+        # Two menu items can share a name; offer it once.
+        ((_score(wanted, _normalize(name)), name) for name in dict.fromkeys(names)),
         key=lambda pair: pair[0],
         reverse=True,
     )
     plausible = [(score, name) for score, name in scored if score >= _MIN_SCORE]
     if not plausible:
-        return DishMatch(None, [])
+        return NameMatch(None, [])
 
     best_score, best_name = plausible[0]
     if best_score >= 1.0:
-        return DishMatch(best_name, [best_name])
+        return NameMatch(best_name, [best_name])
 
     runner_up = plausible[1][0] if len(plausible) > 1 else 0.0
     if best_score - runner_up >= _CLEAR_MARGIN:
-        return DishMatch(best_name, [best_name])
+        return NameMatch(best_name, [best_name])
 
-    return DishMatch(None, [name for _, name in plausible[:5]])
+    return NameMatch(None, [name for _, name in plausible[:5]])
 
 
 def _normalize(text: str) -> str:

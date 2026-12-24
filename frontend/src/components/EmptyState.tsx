@@ -33,7 +33,7 @@ export default function EmptyState({
 
       {/* Text content */}
       <div className="space-y-2">
-        <h3 className="font-heading text-2xl font-bold text-coffee-brown">
+        <h3 className="font-heading text-xl text-coffee-brown">
           {title}
         </h3>
         <p className="text-base text-neutral-text-light max-w-md mx-auto leading-relaxed">

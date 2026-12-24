@@ -29,23 +29,23 @@ colors:
   info: "#1565C0"
 typography:
   display:
-    fontFamily: "Quesha, Georgia, 'Times New Roman', serif"
-    fontSize: "clamp(2.75rem, 3vw + 1.75rem, 3.75rem)"
-    fontWeight: 400
-    lineHeight: 1.05
-    letterSpacing: "0.06em"
-  headline:
-    fontFamily: "Quesha, Georgia, 'Times New Roman', serif"
-    fontSize: "clamp(1.85rem, 1.8vw + 1.2rem, 2.5rem)"
-    fontWeight: 400
-    lineHeight: 1.2
-    letterSpacing: "0.05em"
-  title:
-    fontFamily: "Quesha, Georgia, 'Times New Roman', serif"
-    fontSize: "clamp(1.5rem, 1.2vw + 1rem, 2rem)"
-    fontWeight: 400
+    fontFamily: "'Playpen Sans', ui-sans-serif, system-ui, sans-serif"
+    fontSize: "2rem"
+    fontWeight: 600
     lineHeight: 1.25
-    letterSpacing: "0.04em"
+    letterSpacing: "normal"
+  headline:
+    fontFamily: "'Playpen Sans', ui-sans-serif, system-ui, sans-serif"
+    fontSize: "1.75rem"
+    fontWeight: 600
+    lineHeight: 1.35
+    letterSpacing: "normal"
+  title:
+    fontFamily: "'Playpen Sans', ui-sans-serif, system-ui, sans-serif"
+    fontSize: "1.375rem"
+    fontWeight: 600
+    lineHeight: 1.4
+    letterSpacing: "normal"
   body:
     fontFamily: "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
     fontSize: "1rem"
@@ -53,9 +53,9 @@ typography:
     lineHeight: 1.6
   label:
     fontFamily: "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
-    fontSize: "0.75rem"
+    fontSize: "0.8125rem"
     fontWeight: 600
-    lineHeight: 1.2
+    lineHeight: 1.35
 rounded:
   sm: "6px"
   md: "8px"
@@ -127,7 +127,7 @@ components:
 
 **Creative North Star: "Mary's Kitchen Notebook"**
 
-The Quesha display face gives the app a handwritten, homely warmth. Everything underneath it is plain and practical: table numbers, running orders, bills and cash counts, set in a sturdy sans on warm cream paper. The notebook is the kitchen's own. It is warm and a little personal, but it stays orderly, because the counter has to settle bills from it in a queue.
+Playpen Sans, the notebook hand, gives the app a handwritten, homely warmth. Everything underneath it is plain and practical: table numbers, running orders, bills and cash counts, set in a sturdy sans on warm cream paper. The notebook is the kitchen's own. It is warm and a little personal, but it stays orderly, because the counter has to settle bills from it in a queue.
 
 Density is moderate. Screens run from a phone-first waiter floor (table grid, bottom navigation, cart drawer) to a desktop counter and owner layout (collapsible roasted-brown sidebar with cards on cream). There is a full dark mode, toggled by a `.dark` class, which re-tones the palette to warm espresso rather than switching to neutral grey.
 
@@ -136,10 +136,10 @@ The system currently layers depth through soft shadows, gradient-filled primary 
 **Motion** explains what changed; it never decorates or makes anyone wait. One decelerating curve (`--ease-settle`, `cubic-bezier(0.16, 1, 0.3, 1)`) and short timings: presses 120ms, state changes 200ms, overlays 250ms, theme fades 300ms. Entrances are `animate-fade-in` (scrims, banners), `animate-scale-in` (dialogs), `animate-slide-up` (bottom sheets) and `animate-row-in` (list rows). Changes on live lists use `animate-arrive`, `animate-highlight` and `animate-depart`. Money counts to its new value with `useCountUp`, and a finished action gets one `animate-draw` checkmark. The screen's one authored moment is the bill settling in the payment modal. Under `prefers-reduced-motion`, movement becomes a plain fade while colour and state changes stay.
 
 **Key Characteristics:**
-- Quesha, the handwritten display face, is used for headings and table numbers only. Everything operational is set in sans.
+- Playpen Sans, the handwritten face, is used for headings and table numbers only. Everything operational is set in sans.
 - Warm roasted-brown primaries on cream and off-white paper, with lily green for positive and settled states.
 - Every tappable control is at least 48px. The floor is a touch surface.
-- Money and counts are set in monospace or tabular numerals.
+- Money and counts are set in the plain sans with lined-up (tabular) digits.
 - Dark mode is espresso-warm, never cool grey.
 - Motion is short, decelerating and informative: counts roll, finished things get one checkmark, nothing bounces.
 
@@ -179,23 +179,32 @@ A roasted-coffee palette on cream paper, with one botanical green borrowed from 
 
 ## Typography
 
-**Display Font:** Quesha, self-hosted at `/fonts/Quesha.ttf` (fallback: Georgia, serif)
-**Body Font:** the system sans (`ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto…`). No webfont is downloaded for body text, so screens paint immediately on a phone and the app works on a local network with no internet. Quesha is the only face the app ships.
-**Label/Mono Font:** the system monospace via `font-mono`, for prices, totals, order numbers and counts.
+**Heading Font:** Playpen Sans 600, self-hosted in `/fonts/` (fallback: the system sans). Open licence (OFL), kept beside the files. The Latin file is 24 KB and includes ₹, fractions and arrows. The Hindi file is 90 KB and downloads only when a heading contains Hindi.
+**Body Font:** the system sans (`ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto…`), in 400, 500, 600 and 700. Nothing is downloaded for body text, so screens paint immediately on a phone and the app works on a local network with no internet. Playpen Sans is the only face the app ships.
+**Figures:** the system sans with tabular digits, set once on `body`. There is no monospace face, except for keyboard keys in the shortcuts help.
 
-**Character:** a handwritten notebook heading over a plain working hand. The contrast is the brand. Quesha supplies the personality so that nothing else has to.
+**Character:** a handwritten notebook heading over a plain working hand. The contrast is the brand. Playpen Sans supplies the personality so that nothing else has to.
+
+**Stock and staff pages (`/admin/ops`)** follow the same heading rules. Titles inside their cards step down to 18px, and `ops.css` sets the sizes of their dense tables and forms.
+
+### Sizes
+Seven steps, set as Tailwind tokens: 13 (`text-xs`), 14 (`sm`), 16 (`base`), 18 (`lg`), 22 (`xl`), 28 (`2xl`) and 32px (`3xl`). They don't change with screen width. The one larger figure is today's sales on the Ask page.
 
 ### Hierarchy
-- **Display** (Quesha 400, clamp(2.75rem → 3.75rem), line-height 1.05, tracking 0.06em): page heroes via `heading-display`, and the big table numbers on the waiter grid.
-- **Headline** (Quesha 400, clamp(1.85rem → 2.5rem), 1.2, 0.05em): section titles via `heading-section`.
-- **Title** (Quesha 400, clamp(1.5rem → 2rem), 1.25, 0.04em): sub-sections and modal titles via `heading-sub`. Plain `h1` to `h3` also get Quesha globally.
-- **Body** (sans 400, 1rem, 1.6): all operational copy, menu item names and form text.
-- **Label** (sans 600, 0.75rem): badges, bottom-nav labels and sidebar sub-captions. The sidebar caption is uppercase with 0.3em tracking.
+- **Display** (Playpen 600, 32px, 1.25): the big table numbers on the waiter grid.
+- **Headline** (Playpen 600, 28px, 1.35): page titles. A plain `h1` needs no classes.
+- **Title** (Playpen 600, 22px, 1.4): sections, menu categories and dialog titles. A plain `h2` needs no classes. Pinned phone headers use this size for their `h1` too.
+- **Small title** (Playpen 600, 18px): card and chart titles, `font-heading text-lg` on an `h3`. The smallest size for Playpen.
+- **Item** (sans 600, 16px, 1.4): dish names. A plain `h3` is sans, because most of ours are dish names and labels.
+- **Body** (sans 400, 1rem, 1.6): all operational copy and form text.
+- **Label** (sans 600, 13px): badges, bottom-nav labels and sidebar sub-captions. The sidebar caption is uppercase with 0.3em tracking.
 
 ### Named Rules
-**The Quesha Is a Heading Rule.** Quesha is only for headings, brand wordmarks and table numbers. Never use it for prices, buttons, form labels or anything someone has to read under pressure.
+**The Notebook Hand Is a Heading Rule.** Playpen Sans is only for headings, brand wordmarks and table numbers. Never use it below 18px, or for prices, buttons, form labels or anything someone has to read under pressure.
 
-**The Honest Numbers Rule.** Rupee amounts, quantities and order numbers use `font-mono` or `tabular-nums`, so that columns of money line up.
+**The Honest Numbers Rule.** Rupee amounts, quantities and order numbers use the plain sans, whose digits line up in columns. Playpen's digits don't line up, so an amount inside a heading takes `font-sans`.
+
+**The Room for Hindi Rule.** Playpen headings keep a line height of at least 1.35 wherever Hindi can appear, so the marks above and below the letters aren't cut off.
 
 ## Layout
 
@@ -257,12 +266,12 @@ Tactile and confident, and sized for a thumb.
 - **Count input:** centred, bold 1.125rem numerals, spinners removed, max 100px wide. Used for inventory counts.
 
 ### Navigation
-- **Sidebar (every admin page):** Espresso background, with the lily logo and the branch name in Quesha. Daily jobs sit on top with icons; the rest are in groups that fold, one open at a time. The current page has a Roasted Coffee fill. It collapses to an icon rail, and below 1024px it is a drawer opened from More.
+- **Sidebar (every admin page):** Espresso background, with the lily logo and the branch name in Playpen Sans. Daily jobs sit on top with icons; the rest are in groups that fold, one open at a time. The current page has a Roasted Coffee fill. It collapses to an icon rail, and below 1024px it is a drawer opened from More.
 - **Bottom bar (admin, below 1024px):** four daily jobs and More, the waiter bar's size and layout with the sidebar's Roasted Coffee fill on the current tab. For the owner, More carries the branch name.
-- **Bottom nav (waiter):** fixed and equal-width, with 24px icons over 12px semibold labels. The active tab has a Roasted Coffee gradient fill and a Cream Paper indicator bar along the top edge.
+- **Bottom nav (waiter):** fixed and equal-width, with 24px icons over 13px semibold labels. The active tab has a Roasted Coffee gradient fill and a Cream Paper indicator bar along the top edge.
 
 ### Table Tile (signature)
-This is the waiter's entry point. A square card carries the table number in Quesha display with a status pill underneath. Occupied tables show a soft blurred Lily Leaf glow in the corner. Tiles sit in a responsive 2 to 5 column grid.
+This is the waiter's entry point. A square card carries the table number in Playpen Sans at 32px with a status pill underneath. Occupied tables show a soft blurred Lily Leaf glow in the corner. Tiles sit in a responsive 2 to 5 column grid.
 
 ### Count Row (signature)
 One line per stock item in Tonight's Count. The name and a status line sit on the left. On the right, in right-thumb reach, are a 48px ✓ ("matches") and a `− value +` stepper with press-and-hold. Values display as ½, ¼ and ¾. The row tints Lily Leaf when checked and Cream when changed, and big differences get a burnt-amber warning. Finished categories fold into a one-line summary.
@@ -279,8 +288,16 @@ The payment modal's Remaining tile counts down as payments are added. When it la
 - **One measure per axis.** Rupees and units don't share a scale; use a second chart instead.
 - **Colours are read from tokens at runtime** through `useChartTheme`, never branched on the theme inside a component.
 
+### Ask page
+A scrapbook page, not a chat: one answer fills the page, and a tap or a question turns to the next. These pieces belong to this page only (`.ask-*` in `index.css`):
+- **Decoration:** a drawn Lily Leaf underline below the title, a cup on the opening page and on "can't answer" pages, and the day's sales on a slightly tilted note held with tape. Answers themselves carry only the underline, and “What changed” sits on a flat taped note.
+- **Pills** say what the page is about (days, dish) and open a sheet to change it. Either/or choices stay visible worded toggles.
+- **Bars are buttons**, not Recharts, because each one opens its day. The earlier period sits behind in Neutral Border. Above 7 bars, a tap picks the bar and a full-size row below opens it.
+- **Rows** are at least 56px: name, figure, arrow.
+- **Errors** appear beside the question box, in view at any scroll position. The page and the typed words stay.
+
 ### Badges
-Pill-shaped, 12px weight 600, with semantic tints for order and payment status.
+Pill-shaped, 13px weight 600, with semantic tints for order and payment status.
 
 ### Icons
 Phosphor Icons. `duotone` is the default weight, with `bold` for emphasis and `fill` for active states. The payment method icons (cash, card, UPI) are PNGs in `/public/icons`.
@@ -290,7 +307,7 @@ Phosphor Icons. `duotone` is the default weight, with `bold` for emphasis and `f
 ### Do:
 - **Do** use the `.btn-*`, `card`, `chip`, `badge` and `input-field` utilities from `index.css` before writing new Tailwind stacks.
 - **Do** keep every interactive control at 48px or larger.
-- **Do** set rupee amounts and counts in `font-mono` or `tabular-nums`.
+- **Do** leave rupee amounts and counts in the plain sans; the digits already line up.
 - **Do** use Lily Leaf for paid, served and available states, and Roasted Coffee for the next action.
 - **Do** define dark-mode colours by re-toning tokens under `.dark`, keeping them warm.
 - **Do** take chart colours from `useChartTheme` and the `chart-1…6` tokens, in fixed order.
@@ -298,7 +315,7 @@ Phosphor Icons. `duotone` is the default weight, with `bold` for emphasis and `f
 - **Do** give every async surface a plain-language error with a retry (`describeApiError`), and never lose what someone typed.
 
 ### Don't:
-- **Don't** set prices, buttons or form labels in Quesha.
+- **Don't** set prices, buttons or form labels in Playpen Sans.
 - **Don't** introduce cool neutral greys (`neutral-800`, `bg-white` without a dark override) in either theme.
 - **Don't** add new shadow levels, glass panels or gradients. Depth is already over-expressed.
 - **Don't** extend the `<Button>` component's divergent variant set. Align it with `.btn-*` or use the utilities directly.

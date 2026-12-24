@@ -46,7 +46,7 @@ export default function ActiveOrdersPage() {
 
       {/* Header */}
       <header className="bg-coffee-brown text-cream p-4 sticky top-0 z-30 shadow-md">
-        <h1 className="font-heading heading-sub text-center">Active Orders</h1>
+        <h1 className="text-center">Active Orders</h1>
       </header>
 
       {/* Main Content */}
@@ -128,7 +128,7 @@ function OrderCard({ order, onViewDetails }: OrderCardProps) {
     <div className="bg-off-white border border-neutral-border rounded-lg p-4 shadow-sm">
       <div className="flex items-start justify-between mb-3">
         <div className="flex-1">
-          <h3 className="text-lg font-semibold text-neutral-text-dark">
+          <h3 className="font-heading text-xl text-neutral-text-dark">
             Table {order.table_number}
           </h3>
 
@@ -143,7 +143,7 @@ function OrderCard({ order, onViewDetails }: OrderCardProps) {
           )}
         </div>
         <div className="text-right">
-          <p className="text-lg font-bold font-heading text-coffee-brown">
+          <p className="text-lg font-bold text-coffee-brown">
             {formatCurrency(order.total_amount)}
           </p>
         </div>
@@ -208,7 +208,7 @@ function OrderDetailsModal({
       >
         {/* Header */}
         <div className="flex items-center justify-between p-4 border-b border-neutral-border">
-          <h2 className="text-lg font-semibold text-neutral-text-dark">
+          <h2 className="text-neutral-text-dark">
             Order Details
           </h2>
           <button
@@ -323,7 +323,7 @@ function OrderDetailsModal({
                     <span className="font-semibold text-neutral-text-dark">
                       Total:
                     </span>
-                    <span className="font-bold font-heading text-coffee-brown">
+                    <span className="font-bold text-coffee-brown">
                       {formatCurrency(computedTotal)}
                     </span>
                   </div>

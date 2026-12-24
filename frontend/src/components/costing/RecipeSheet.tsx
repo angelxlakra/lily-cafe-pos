@@ -168,7 +168,7 @@ export default function RecipeSheet({ menuItem, hasRecipe, onClose }: RecipeShee
       >
         <header className="flex items-start gap-3 border-b border-neutral-border bg-off-white px-4 py-4 sm:px-6">
           <div className="min-w-0 flex-1">
-            <h2 id="recipe-sheet-title" className="font-heading text-2xl! text-neutral-text-dark text-balance">
+            <h2 id="recipe-sheet-title" className="text-neutral-text-dark text-balance">
               {menuItem.name}
             </h2>
             <p className="text-sm text-neutral-text-muted">Menu price {formatCurrency(menuItem.price)} · recipe and cost</p>

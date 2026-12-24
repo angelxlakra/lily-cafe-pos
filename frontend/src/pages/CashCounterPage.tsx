@@ -22,7 +22,7 @@ export default function CashCounterPage() {
       <header className="bg-off-white border-b border-neutral-border p-4 md:p-6 flex-shrink-0">
         <div className="flex items-center gap-4">
           <div className="flex-1">
-            <h1 className="font-heading heading-section text-neutral-text-dark">
+            <h1 className="text-neutral-text-dark">
               Cash counter
             </h1>
             <p className="text-sm text-muted mt-1">
@@ -136,7 +136,7 @@ function CashCounterSidebar({ counter }: { counter: any }) {
       {/* Opening Balance */}
       <div className="pb-3 border-b border-neutral-border">
         <div className="text-xs text-neutral-text-muted mb-1">Opening Balance</div>
-        <div className="text-2xl font-mono font-bold text-neutral-text-dark">
+        <div className="text-2xl font-bold text-neutral-text-dark">
           ₹{openingBalance.toLocaleString('en-IN')}
         </div>
       </div>
@@ -145,7 +145,7 @@ function CashCounterSidebar({ counter }: { counter: any }) {
       {counter.status !== 'verified' && (
         <div className="pb-3 border-b border-neutral-border">
           <div className="text-xs text-neutral-text-muted mb-1">Cash Sales Today</div>
-          <div className="text-xl font-mono font-bold text-lily-ink">
+          <div className="text-xl font-bold text-lily-ink">
             + ₹{cashPaymentsTotal.toLocaleString('en-IN')}
           </div>
         </div>
@@ -155,7 +155,7 @@ function CashCounterSidebar({ counter }: { counter: any }) {
       {counter.status === 'open' && (
         <div className="p-3 bg-info/10 rounded-lg border border-info/30">
           <div className="text-xs text-info font-medium mb-1">What You Should Have</div>
-          <div className="text-2xl font-mono font-bold text-info">
+          <div className="text-2xl font-bold text-info">
             ₹{expectedClosing.toLocaleString('en-IN')}
           </div>
           <div className="text-xs text-neutral-text-muted mt-2">
@@ -169,14 +169,14 @@ function CashCounterSidebar({ counter }: { counter: any }) {
         <>
           <div className="pb-3 border-b border-neutral-border">
             <div className="text-xs text-neutral-text-muted mb-1">Expected Amount</div>
-            <div className="text-xl font-mono font-bold text-info">
+            <div className="text-xl font-bold text-info">
               ₹{expectedClosing.toLocaleString('en-IN')}
             </div>
           </div>
 
           <div className="pb-3 border-b border-neutral-border">
             <div className="text-xs text-neutral-text-muted mb-1">You Counted</div>
-            <div className="text-xl font-mono font-bold text-neutral-text-dark">
+            <div className="text-xl font-bold text-neutral-text-dark">
               ₹{closingBalance.toLocaleString('en-IN')}
             </div>
           </div>
@@ -191,7 +191,7 @@ function CashCounterSidebar({ counter }: { counter: any }) {
               <div className="text-xs font-medium mb-1">
                 {variance === 0 ? '✅ Perfect Match!' : variance > 0 ? '⚠️ Extra Cash Found' : '❌ Cash Missing'}
               </div>
-              <div className={`text-2xl font-mono font-bold ${
+              <div className={`text-2xl font-bold ${
                 variance === 0 ? 'text-success' :
                 variance > 0 ? 'text-warning' :
                 'text-error'
@@ -261,13 +261,13 @@ function OpenCounterForm() {
 
   return (
     <div className="card p-4 animate-fade-in">
-      <h3 className="text-base font-heading text-neutral-text-dark mb-3 flex items-center justify-between">
+      <h3 className="text-lg font-heading text-neutral-text-dark mb-3 flex items-center justify-between">
         <span className="flex items-center gap-2">
           <LockOpen size={20} />
           Open Counter
         </span>
         {total > 0 && (
-          <span className="text-lily-ink font-mono text-lg tabular-nums">
+          <span className="text-lily-ink font-sans font-bold">
             {rupees(shownTotal)}
           </span>
         )}
@@ -374,13 +374,13 @@ function CloseCounterForm({ counter }: { counter: any }) {
   return (
     <>
       <div className="card p-4 animate-fade-in border border-warning/40">
-        <h3 className="text-base font-heading text-neutral-text-dark mb-3 flex items-center justify-between">
+        <h3 className="text-lg font-heading text-neutral-text-dark mb-3 flex items-center justify-between">
           <span className="flex items-center gap-2">
             <LockKey size={20} />
             Close Counter
           </span>
           {total > 0 && (
-            <span className={`font-mono text-lg tabular-nums transition-colors duration-300 ${
+            <span className={`font-sans font-bold transition-colors duration-300 ${
               matches ? 'text-success' : 'text-warning'
             }`}>
               {rupees(shownTotal)}
@@ -407,13 +407,13 @@ function CloseCounterForm({ counter }: { counter: any }) {
 
           <div className="flex justify-between mb-2">
             <span className="text-sm font-medium">What You Should Have:</span>
-            <span className="text-lg font-mono font-bold text-info">
+            <span className="text-lg font-bold text-info">
               ₹{expectedClosing.toLocaleString('en-IN')}
             </span>
           </div>
           <div className="flex justify-between mb-2">
             <span className="text-sm font-medium">What You Counted:</span>
-            <span className={`inline-flex items-center gap-1.5 text-lg font-mono font-bold tabular-nums transition-colors duration-300 ${
+            <span className={`inline-flex items-center gap-1.5 text-lg font-bold tabular-nums transition-colors duration-300 ${
               matches ? 'text-success' : total === 0 ? 'text-neutral-text-muted' : 'text-warning'
             }`}>
               {matches && (
@@ -432,7 +432,7 @@ function CloseCounterForm({ counter }: { counter: any }) {
                 <span className="text-sm font-medium">
                   {difference > 0 ? 'Extra Cash Found:' : 'Cash Missing:'}
                 </span>
-                <span className={`text-lg font-mono font-bold tabular-nums transition-colors duration-300 ${difference > 0 ? 'text-warning' : 'text-error'}`}>
+                <span className={`text-lg font-bold tabular-nums transition-colors duration-300 ${difference > 0 ? 'text-warning' : 'text-error'}`}>
                   {rupees(shownDifference)}
                 </span>
               </div>
@@ -598,28 +598,28 @@ function VerifyCounterForm({ counter }: { counter: any }) {
         <div className="mb-4 p-4 bg-neutral-background rounded-lg">
           <p className="text-xs font-medium text-neutral-text-muted mb-2">How Cash Was Calculated:</p>
           <div className="text-sm text-neutral-text-body space-y-1 mb-3">
-            <div className="flex justify-between">
+            <div className="flex justify-between gap-3">
               <span>Cash at Start (Opening Balance):</span>
-              <span className="font-mono">₹{openingBalance.toLocaleString('en-IN')}</span>
+              <span>₹{openingBalance.toLocaleString('en-IN')}</span>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between gap-3">
               <span>Cash from Sales Today:</span>
-              <span className="font-mono">₹{cashPaymentsTotal.toLocaleString('en-IN')}</span>
+              <span>₹{cashPaymentsTotal.toLocaleString('en-IN')}</span>
             </div>
-            <div className="flex justify-between font-bold text-info border-t border-neutral-border pt-1 mt-1">
+            <div className="flex justify-between gap-3 font-bold text-info border-t border-neutral-border pt-1 mt-1">
               <span>What You Should Have:</span>
-              <span className="font-mono">₹{counter.expected_closing}</span>
+              <span>₹{counter.expected_closing}</span>
             </div>
           </div>
           <div className="text-sm text-neutral-text-body space-y-1 mb-3 pt-2 border-t border-neutral-border">
-            <div className="flex justify-between">
+            <div className="flex justify-between gap-3">
               <span>What You Actually Counted:</span>
-              <span className="font-mono">₹{counter.closing_balance}</span>
+              <span>₹{counter.closing_balance}</span>
             </div>
           </div>
-          <div className={`flex justify-between font-bold text-base ${variance === 0 ? 'text-success' : variance > 0 ? 'text-warning' : 'text-error'} pt-2 border-t-2 ${variance === 0 ? 'border-success/30' : variance > 0 ? 'border-warning/30' : 'border-error/30'}`}>
+          <div className={`flex justify-between gap-3 font-bold text-base ${variance === 0 ? 'text-success' : variance > 0 ? 'text-warning' : 'text-error'} pt-2 border-t-2 ${variance === 0 ? 'border-success/30' : variance > 0 ? 'border-warning/30' : 'border-error/30'}`}>
             <span>{variance === 0 ? 'Perfect Match!' : variance > 0 ? 'Extra Cash Found:' : 'Cash Missing:'}</span>
-            <span className="font-mono">{variance === 0 ? '₹0' : `₹${Math.abs(variance).toLocaleString('en-IN')}`}</span>
+            <span>{variance === 0 ? '₹0' : `₹${Math.abs(variance).toLocaleString('en-IN')}`}</span>
           </div>
         </div>
 
@@ -711,19 +711,19 @@ function VerifiedCounterCard({ counter }: { counter: any }) {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
           <div className="p-3 rounded-lg bg-neutral-background">
             <div className="text-xs text-neutral-text-muted">Opening</div>
-            <div className="font-mono font-bold text-neutral-text-dark mt-0.5">
+            <div className="font-bold text-neutral-text-dark mt-0.5">
               {rupees(parseFloat(counter.opening_balance))}
             </div>
           </div>
           <div className="p-3 rounded-lg bg-neutral-background">
             <div className="text-xs text-neutral-text-muted">Counted Closing</div>
-            <div className="font-mono font-bold text-neutral-text-dark mt-0.5">
+            <div className="font-bold text-neutral-text-dark mt-0.5">
               {counter.closing_balance != null ? rupees(parseFloat(counter.closing_balance)) : '—'}
             </div>
           </div>
           <div className="p-3 rounded-lg bg-neutral-background">
             <div className="text-xs text-neutral-text-muted">Variance</div>
-            <div className={`font-mono font-bold mt-0.5 ${
+            <div className={`font-bold mt-0.5 ${
               variance === 0 ? 'text-success' : variance > 0 ? 'text-warning' : 'text-error'
             }`}>
               {variance === 0 ? '₹0' : `${variance > 0 ? '+' : '-'}₹${Math.abs(variance).toLocaleString('en-IN')}`}
@@ -901,7 +901,7 @@ function CashCounterHistory() {
 
   return (
     <div className="card p-6">
-      <h3 className="font-heading font-semibold text-lg mb-4 text-neutral-text-dark">History</h3>
+      <h3 className="font-heading text-lg mb-4 text-neutral-text-dark">History</h3>
       <div className="overflow-x-auto">
         <table className="w-full text-sm text-left">
            <thead>
@@ -925,9 +925,9 @@ function CashCounterHistory() {
                        {entry.status.replace(/_/g, ' ')}
                      </span>
                    </td>
-                   <td className="py-3 px-2 text-right text-neutral-text-dark font-mono">{formatCurrency(entry.opening_balance)}</td>
-                   <td className="py-3 px-2 text-right text-neutral-text-dark font-mono">{entry.closing_balance ? formatCurrency(entry.closing_balance) : '—'}</td>
-                   <td className={`py-3 px-2 text-right font-mono font-medium ${
+                   <td className="py-3 px-2 text-right text-neutral-text-dark">{formatCurrency(entry.opening_balance)}</td>
+                   <td className="py-3 px-2 text-right text-neutral-text-dark">{entry.closing_balance ? formatCurrency(entry.closing_balance) : '—'}</td>
+                   <td className={`py-3 px-2 text-right font-medium ${
                      (entry.difference || 0) < 0 ? 'text-error' : (entry.difference || 0) > 0 ? 'text-success' : 'text-neutral-text-muted'
                    }`}>
                      {entry.difference ? formatCurrency(entry.difference) : '—'}

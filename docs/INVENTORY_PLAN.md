@@ -210,6 +210,39 @@ Check these when reading. All are cheap to change.
 
 ## Next up
 
+**New (2026-12-23): one name rule, and Save no longer locks.** Status: built, for `pre-release`.
+
+- An active item's name can't be used twice, in any capitals or category. Two brands stocked at once
+  are still two items (2026-11-02): a repeat is fine when both have a brand and they differ. Add item
+  has a Brand box for this.
+- The rule covers Add item, the checklist import, renaming and Restore (`_same_name` in
+  `endpoints/inventory.py`). Adding a retired item's name says to restore it instead.
+  The purchase sheet's quick add is the exception: staff can't restore, so it adds a new item, and
+  that one then stops the retired one's Restore.
+- Only new names are checked. Repeats already in the list can still be edited, and still need the owner pass below.
+- Stock below zero (batches and the morning run can cause it) used to lock Save for the whole setup
+  grid. Now only what was typed in the grid can stop a Save.
+
+**New (2026-12-20): recipe chat.** Status: built, not released. Design and open questions are in
+`docs/RECIPE_CHAT_PLAN.md`. The owner types a recipe in Hindi, English or Hinglish
+(`/admin/ops/recipes/chat`); the model drafts one card per dish, and nothing is saved until every
+line is settled.
+
+- An item the AI picked stays "check" until the owner confirms it, and isn't carried to the recipe page before then.
+- Adding an inventory item from the chat shows an editable name first and can be undone.
+- A chat recipe opened on a dish that already has one lists what saving would change and take out.
+- Still to do: run 15–20 of Mary's real recipes through it, the smaller design-audit findings, and
+  the owners' agreement to reopen "AI waits" (2026-11-02).
+
+**New (2026-12-16): Vendor orders folds.** Status: PR to `pre-release`.
+Every vendor's order used to be open at once. Now each vendor is a card that opens on a tap.
+Vendors set to "Morning run" (`vendors.on_morning_run`) sit together on top, open while there's
+something to order. Once a vendor's order is on tomorrow's run and nothing on the card differs from
+it, the card folds to "On the run for {day} · N items" with Preview. Other vendors and Unassigned
+sit below, folded, each showing "N low · M to order". Open and closed cards are kept on the phone
+for the day, like the ticks. Folding hides a card rather than removing it, so a half-typed order
+or the everyday editor stays as it was.
+
 **New (2026-12-13): one flow from count to order to morning run.** Status: built on `pre-release`.
 The owners used to check stock in the app, copy an old WhatsApp message, trim it and type amounts,
 then build the morning run separately. Now Vendor orders is the one place tomorrow is prepared.
@@ -231,6 +264,13 @@ then build the morning run separately. Now Vendor orders is the one place tomorr
   everyday or low that isn't on it reads "not on the run".
 - Left out: filling today's run from Vendor orders (use the Morning run page), and a Mary's amount
   for yes/no items.
+
+**New (2026-12-16): retired items can come back.** Status: PR to `pre-release`.
+Retiring was already a soft delete (`is_active = false`): nothing was lost, but nothing showed it.
+Items and categories now has a "Retired items" list with Restore, owner only. Restore is
+`PATCH /items/{id}` with `is_active: true`; it brings back the item with its stock log, price
+history, counts and recipe lines as they were. It's refused (409) while an active item has the
+same name. Stock comes back at its last number, so count it before relying on it.
 
 **New (2026-12-07): the December batch.** Agreed with the owners on 2026-12-06/07. Seven pieces:
 six for Lily Cafe built in parallel (one PR each to `pre-release`), then Mary's Kitchen on top.
@@ -291,7 +331,8 @@ The Lily pieces don't filter or switch on it; Mary's Kitchen adds the token clai
    - Login decides branch: `lily_admin` → Lily, `mk_admin` → Mary's. One owner login sees both,
      with a Lily / Mary's switch.
    - Mary's: inventory and count, recipes and costing, waste log, staff and attendance,
-     cash counter. No tables or orders. Starts with an empty item list.
+     cash counter. No tables or orders. Item list seeded on production 2026-12-21 from Mary's own
+     stock list (`scripts/seed_marys_inventory.py`): 76 items, 60 linked to Lily's so transfers add to them.
    - Daily sales entry: number of orders, cash, UPI, card; total and average per order worked out;
      total feeds Mary's cash counter.
    - Transfers Lily → Mary's: Lily logs what it sent (stock out); Mary's sees "on its way" and

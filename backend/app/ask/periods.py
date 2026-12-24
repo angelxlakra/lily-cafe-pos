@@ -80,6 +80,8 @@ class ResolvedPeriod:
     start_day: date | None
     end_day: date | None
     label: str
+    # Set when the period stops partway through its last day (naive UTC).
+    until_utc: datetime | None = None
 
     @property
     def start_utc(self) -> datetime | None:
@@ -87,6 +89,8 @@ class ResolvedPeriod:
 
     @property
     def end_utc(self) -> datetime | None:
+        if self.until_utc is not None:
+            return self.until_utc
         return _day_end_utc(self.end_day) if self.end_day else None
 
     @property
@@ -135,6 +139,83 @@ def resolve(spec: NamedSpec | MonthSpec | RangeSpec | SinceSpec | DaySpec, today
         return ResolvedPeriod(spec.date, spec.date, _label(spec.date, spec.date, today))
 
     raise PeriodError(f"Unknown period kind: {spec!r}")  # pragma: no cover
+
+
+# ----------------------------------------------------------------------
+# Comparing — the period before, and stopping both at the same point
+# ----------------------------------------------------------------------
+
+_WHOLE_MONTHS = (NamedPeriod.THIS_MONTH, NamedPeriod.LAST_MONTH)
+_WHOLE_WEEKS = (NamedPeriod.THIS_WEEK, NamedPeriod.LAST_WEEK)
+
+
+def previous_of(
+    spec: NamedSpec | MonthSpec | RangeSpec | SinceSpec | DaySpec, period: ResolvedPeriod, today: date
+) -> ResolvedPeriod:
+    """The whole period of the same kind just before; ``align`` cuts it if this one is still running."""
+    start, end = period.start_day, period.end_day
+    if start is None or end is None:
+        raise PeriodError("There is nothing earlier than all time to compare with")
+
+    name = spec.name if isinstance(spec, NamedSpec) else None
+    if isinstance(spec, MonthSpec) or name in _WHOLE_MONTHS:
+        before_end = start - timedelta(days=1)
+        before_start = before_end.replace(day=1)
+    elif name is NamedPeriod.THIS_YEAR:
+        before_start, before_end = date(start.year - 1, 1, 1), date(start.year - 1, 12, 31)
+    elif name in _WHOLE_WEEKS:
+        before_start, before_end = start - timedelta(days=7), start - timedelta(days=1)
+    elif isinstance(spec, DaySpec) or name in (NamedPeriod.TODAY, NamedPeriod.YESTERDAY):
+        # Trade follows the weekday, so a Tuesday is compared with a Tuesday.
+        before_start = before_end = start - timedelta(days=7)
+    elif isinstance(spec, RangeSpec | SinceSpec) and (calendar := _calendar_before(start, end)):
+        # A plan sent back says "1–22 December" for this month: that follows
+        # 1–22 November, not the 22 days before it.
+        before_start, whole_end, own_end = calendar
+        before_end = whole_end if end in (today, own_end) else min(whole_end, before_start + (end - start))
+    else:
+        before_end = start - timedelta(days=1)
+        before_start = before_end - (end - start)
+    return ResolvedPeriod(before_start, before_end, _label(before_start, before_end, today))
+
+
+def _calendar_before(start: date, end: date) -> tuple[date, date, date] | None:
+    """For dates that begin a month, week or year: the one before (first and last day), and this one's last day."""
+    day = timedelta(days=1)
+    if start.day == 1 and end <= _month_end(start):
+        return (start - day).replace(day=1), start - day, _month_end(start)
+    if start.weekday() == 0 and end - start < 7 * day:
+        return start - 7 * day, start - day, start + 6 * day
+    if (start.month, start.day) == (1, 1) and end.year == start.year:
+        return start.replace(year=start.year - 1), start - day, end.replace(month=12, day=31)
+    return None
+
+
+def align(a: ResolvedPeriod, b: ResolvedPeriod, now: datetime) -> tuple[ResolvedPeriod, ResolvedPeriod]:
+    """If one side is still running, stop the other after the same days and at the same time of day.
+
+    ``now`` is timezone-aware, or naive UTC like every stored timestamp.
+    """
+    now_ist = (now if now.tzinfo else now.replace(tzinfo=UTC)).astimezone(IST)
+    a_running, b_running = a.end_day == now_ist.date(), b.end_day == now_ist.date()
+    if a_running == b_running:
+        return a, b
+    if a_running:
+        return a, _cut(b, a, now_ist)
+    return _cut(a, b, now_ist), b
+
+
+def _cut(finished: ResolvedPeriod, running: ResolvedPeriod, now_ist: datetime) -> ResolvedPeriod:
+    if finished.start_day is None or finished.end_day is None or running.start_day is None:
+        return finished
+    last_day = finished.start_day + (now_ist.date() - running.start_day)
+    if last_day > finished.end_day:
+        return finished
+    until = datetime.combine(last_day, now_ist.time(), IST).astimezone(UTC).replace(tzinfo=None)
+    days = _span(finished.start_day, last_day) if last_day > finished.start_day else f"{last_day:%a %-d %b %Y}"
+    clock = f"{now_ist:%-I:%M}" if now_ist.minute else f"{now_ist:%-I}"
+    label = f"{days}, up to {clock} {now_ist:%p}".replace("AM", "am").replace("PM", "pm")
+    return ResolvedPeriod(finished.start_day, last_day, label, until)
 
 
 # ----------------------------------------------------------------------
@@ -203,15 +284,20 @@ def _label(start: date, end: date, today: date, name: NamedPeriod | None = None)
     if start.day == 1 and end == today and end < _month_end(start):
         return f"{start:%B} so far, {_span(start, end)}"
 
-    if name is NamedPeriod.LAST_WEEK:
-        return f"Last week, {_span(start, end)}"
-    if name is NamedPeriod.THIS_WEEK:
-        return f"This week so far, {_span(start, end)}"
-    if name is NamedPeriod.THIS_YEAR:
-        return f"{start.year} so far, {_span(start, end)}"
+    # The rest go by the dates, so a plan sent back with real dates reads the same.
+    # On a Sunday the last 7 days are also this week; the owner's words decide.
+    last_days = f"Last {(end - start).days + 1} days, {_span(start, end)}"
     if name in (NamedPeriod.LAST_7_DAYS, NamedPeriod.LAST_30_DAYS):
-        days = (end - start).days + 1
-        return f"Last {days} days, {_span(start, end)}"
+        return last_days
+    monday = today - timedelta(days=today.weekday())
+    if (start, end) == (monday - timedelta(days=7), monday - timedelta(days=1)):
+        return f"Last week, {_span(start, end)}"
+    if (start, end) == (monday, today):
+        return f"This week so far, {_span(start, end)}"
+    if (start, end) == (today.replace(month=1, day=1), today):
+        return f"{start.year} so far, {_span(start, end)}"
+    if end == today and (end - start).days + 1 in (7, 30):
+        return last_days
     return _span(start, end)
 
 

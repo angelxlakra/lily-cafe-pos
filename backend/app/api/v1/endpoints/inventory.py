@@ -252,7 +252,7 @@ def _item_dict(item: InventoryItem, price: pricing.ResolvedPrice, schema=invento
     return item_dict
 
 def _pack_out(amount, quantity, unit) -> Optional[dict]:
-    return None if amount is None else {"price": amount, "pack_quantity": quantity, "pack_unit": unit}
+    return None if not amount else {"price": amount, "pack_quantity": quantity, "pack_unit": unit}
 
 def _set_pack(item: InventoryItem, pack: Optional[inventory_schemas.PackPriceIn], kind: str) -> bool:
     """Store a typed price or MRP ("₹58 / 400 g") as typed, or clear it (pack None).
@@ -308,6 +308,31 @@ def _check_vendors(db: Session, vendor_ids: set) -> None:
     known = {v.id for v in db.query(Vendor.id).filter(Vendor.id.in_(vendor_ids), Vendor.archived_at.is_(None))} if vendor_ids else set()
     if vendor_ids - known:
         raise HTTPException(status_code=400, detail=f"Vendors not found: {sorted(vendor_ids - known)}")
+
+def _name_key(text: str | None) -> str:
+    return (text or "").strip().lower()
+
+def _same_name(db: Session, name: str, brand: str | None = None, *, except_id: int | None = None, active: bool = True) -> InventoryItem | None:
+    """Another item already called this, in any capitals or category.
+
+    Two brands stocked at once are two items, so a repeat is fine when both have a brand and they differ.
+    ponytail: brand edits aren't checked, only new names; clearing a brand can still leave two alike.
+    """
+    # Compared here, not in SQL: SQLite's lower() leaves the Ñ in JALAPEÑO alone.
+    others = db.query(InventoryItem).filter(InventoryItem.is_active.is_(active), InventoryItem.id != except_id)
+    return next((
+        i for i in others
+        if _name_key(i.name) == _name_key(name) and not (brand and i.brand and _name_key(brand) != _name_key(i.brand))
+    ), None)
+
+def _refuse_taken_name(db: Session, items: list[InventoryItem]) -> None:
+    """Items just renamed or restored, not committed yet: undo it all if a name is taken."""
+    db.flush()
+    for item in items:
+        if item.is_active and _same_name(db, item.name, item.brand, except_id=item.id):
+            detail = f"An active item is already called {item.name}. Rename or retire that one first."
+            db.rollback()
+            raise HTTPException(status_code=409, detail=detail)
 
 # Columns that can't hold NULL; sending null for one is a client error, not a 500.
 _REQUIRED_ITEM_FIELDS = ("name", "unit", "min_threshold", "count_mode", "is_active")
@@ -390,12 +415,15 @@ def bulk_update_items(
 
     adjusted = 0
     moved_ids = set()
+    named = []  # new or restored names, checked once every row is in
     for row in payload.items:
         item = items[row.id]
         changes = row.model_dump(exclude_unset=True, exclude={"id", "current_quantity"})
         blank = [key for key in _REQUIRED_ITEM_FIELDS if key in changes and changes[key] is None]
         if blank:
             raise HTTPException(status_code=422, detail=f"{item.name}: {', '.join(blank)} can't be empty")
+        if _name_key(changes.get("name", item.name)) != _name_key(item.name) or (changes.get("is_active") and not item.is_active):
+            named.append(item)
         if "unit" in changes:
             _convert_to_unit(item, changes["unit"], changes, row.current_quantity is not None)
         # Taken before count_mode is set: flipping to yes/no clamps the stock
@@ -414,6 +442,7 @@ def bulk_update_items(
         if _log_setup_adjustment(db, item, before, "Setup grid", current_user.username):
             adjusted += 1
 
+    _refuse_taken_name(db, named)
     db.commit()
     moved = [items[row.id] for row in payload.items if row.id in moved_ids or _PRICE_KEYS & row.model_dump(exclude_unset=True).keys()]
     if moved:
@@ -436,17 +465,15 @@ def create_item(
 ):
     """Create a new inventory item. Owner login only."""
     _check_vendors(db, {item.default_vendor_id})
-    # Check uniqueness within category if category provided
-    if item.category_id:
-        existing = db.query(InventoryItem).filter(
-            InventoryItem.name == item.name,
-            InventoryItem.category_id == item.category_id
-        ).first()
-        if existing:
-            raise HTTPException(status_code=400, detail="Item name already exists in this category")
-            
+    if taken := _same_name(db, item.name, item.brand):
+        where = f"under {taken.category.name}" if taken.category else "with no category"
+        raise HTTPException(status_code=409, detail=f"{taken.name} is already in the list, {where}. If this is another brand, give each one its brand.")
+    if retired := _same_name(db, item.name, item.brand, active=False):
+        raise HTTPException(status_code=409, detail=f"{retired.name} is retired. Restore it in Items and categories, under Retired items, instead of adding it again.")
+
     new_item = InventoryItem(
-        name=item.name,
+        name=item.name.strip(),
+        brand=item.brand,
         unit=item.unit,
         current_quantity=item.current_quantity,
         min_threshold=item.min_threshold,
@@ -482,18 +509,22 @@ def update_item(
     if blank:
         raise HTTPException(status_code=422, detail=f"{', '.join(blank)} can't be empty")
     _check_vendors(db, {update_data.get("default_vendor_id")})
+    restoring = bool(update_data.get("is_active")) and not item.is_active
+    renamed = _name_key(update_data.get("name", item.name)) != _name_key(item.name)
     before = item.current_quantity
     packs = {key: update_data.pop(key) for key in _PACK_FIELDS if key in update_data}
     for key, value in update_data.items():
         setattr(item, key, value)
     packs_moved = _apply_packs(item, packs, item_update)
     _apply_presence_rules(item)
+    if renamed or restoring:
+        _refuse_taken_name(db, [item])
     _log_setup_adjustment(db, item, before, "Item edited", current_user.username)
 
     db.commit()
     db.refresh(item)
     if packs_moved or _PRICE_KEYS & update_data.keys():
-        _typed_price_moved(db, current_user, item)
+        _typed_price_moved(db, current_user, item, why="item restored" if restoring else "price edited")
     return _item_dict(item, pricing.resolve_one(db, item))
 
 @router.post("/items/{item_id}/pack-price", response_model=inventory_schemas.InventoryItem)
@@ -1118,9 +1149,7 @@ def quick_create_item(
     instead of duplicated.
     """
     name = payload.name.strip()
-    existing = db.query(InventoryItem).filter(
-        func.lower(InventoryItem.name) == name.lower(), InventoryItem.is_active
-    ).first()
+    existing = _same_name(db, name)
     if existing:
         return _item_dict(existing, pricing.resolve_one(db, existing))
     item = InventoryItem(

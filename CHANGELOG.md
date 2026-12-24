@@ -22,6 +22,11 @@ and deployed.
 - One-line captions generated from the report's own numbers
 - Phone-first layout with a pinned composer
 - Owner login required; `scripts/ask_eval.py` checks routing quality
+- Ask is now one page instead of a chat. Tap a bar, dish or row to open it, change
+  the days or the dish in place, compare two dishes, and use Back to return
+- Taps and changes don't use the model; only typed questions do
+- “Why was last week slow?” now shows what changed: fewer or smaller orders, and the
+  days, dishes and hours that moved most. Tap a day or dish to open it
 - See [ANALYTICS_SETUP.md](ANALYTICS_SETUP.md)
 
 #### 🔌 Read-only MCP server (opt-in)
@@ -91,6 +96,13 @@ and deployed.
   order numbers, on the IST calendar day
 - Modern design system and shared components; admin layout and sidebar
   streamlined
+- New type system. Headings and table numbers use Playpen Sans, an open-licence
+  handwritten face that also covers ₹ and Hindi, in place of Quesha
+- Prices, totals and counts use the plain font with lined-up digits everywhere,
+  instead of the heading or typewriter font
+- Headings now follow one set of sizes. Dish names and card labels are smaller
+  than before, and small labels are 13px instead of 12px
+- Stock and staff pages (`/admin/ops`) use the same heading font and sizes
 
 ### Removed
 
@@ -99,12 +111,33 @@ and deployed.
 
 ### Fixed
 
+- "Today vs yesterday", week and month comparisons use IST days and stop both
+  sides at the same point; a shorter last month no longer runs into this one
+- Dine-in sales are counted from dine-in items before GST, like parcel, instead
+  of being whatever was left of the GST-inclusive total
+- Ask counts a renamed dish as one dish, and two menu items with the same name
+  as one, in best sellers, categories and dish performance
+- On phones, the "Add item" form no longer runs off the screen, and the buttons
+  in Edit Payment Methods stay inside the window
+- The strip behind the order screen's search box is dark in dark mode
 - Decimal payment deadlock in the payment modal
 - Dark mode text and background visibility across analytics components
 - Text overlap in the active orders table header
 - Broken customer-name editor on the waiter Active Orders screen
 - `app_settings` table created on init; guards in `get_int`/`get_float`
 - `dotenv` import made optional in the migration script (not available on Fly.io)
+- One item with stock below zero no longer locks Save for the whole items table
+- An item can't be added, imported or renamed to a name already in use, whatever the
+  capitals or category. Two brands of the same thing are still two items, and "Add item"
+  has a Brand box. Adding a retired item's name now says to restore it
+- Adding an item with a cost of 0 no longer shows an error after saving it
+- When the AI key has expired or run out of credit, Ask and Recipe chat say so, instead
+  of blaming the Wi-Fi or asking to try again
+- Ask's least sold list no longer fills up with dishes that never sold or are off the menu.
+  Dishes on the menu with no sales have their own list, “Didn't sell”, one tap away
+- When a follow-up asks for a change Ask can't make, it says so instead of showing the
+  same answer again
+- A typed Ask question that stalls is tried again instead of leaving the page waiting
 
 ---
 
